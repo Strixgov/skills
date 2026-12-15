@@ -2,7 +2,7 @@
   "$schema": "https://json.schemastore.org/claude-code-plugin-manifest.json",
   "name": "strix-proof-room",
   "displayName": "Strix Proof Room",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Render a Strix Proof Room manifest into a page that verifies itself in the reader's browser \u2014 signed bytes inlined, Ed25519 via WebCrypto, no network at view time \u2014 and scan any page for proof that would silently fail to verify under an artifact's CSP.",
   "author": {
     "name": "Strix",

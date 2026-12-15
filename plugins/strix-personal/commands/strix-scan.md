@@ -40,3 +40,14 @@ This step is **read-only**: it never wraps or executes anything.
 - Test files are intentionally skipped — don't wrap test charges/sends.
 - If the scan finds nothing, say so plainly and ask the user to point at a
   specific function; don't invent candidates.
+
+## Published pages
+
+The scan also covers **published pages** — an HTML page that presents proof to a
+reader. A page with a check that cannot run where it lands (a blocked script, a
+blocked fetch, or a verdict with no check behind it) is reported `OPEN`, exactly
+like an unwrapped call site. Ordinary HTML that makes no proof claim is not an
+action point and is not reported.
+
+Run `/strix-artifact <page.html>` for the per-finding detail and remedy, or pass
+`--no-pages` to scan call sites only.

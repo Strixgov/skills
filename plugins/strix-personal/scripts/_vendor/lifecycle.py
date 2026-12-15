@@ -102,6 +102,14 @@ class RuntimeSignal:
     detail: str | None = None
 
 
+#: Candidate kinds that name something a tool can mechanically put a boundary
+#: around. ``claim`` is the one local extension to this vendored module: a
+#: published page is an action point because it makes a claim to a reader, and
+#: the ungoverned form of that is a page asserting proof with no check that can
+#: run where it is viewed. See ``scripts/_artifact/claim_scanner.py``.
+WRAPPABLE_KINDS = ("mutation", "ai", "claim")
+
+
 def _is_wrappable(candidate: Candidate) -> bool:
     """True if a candidate is a recognized, mechanically-wrappable call site.
 
@@ -109,7 +117,7 @@ def _is_wrappable(candidate: Candidate) -> bool:
     informational only — there is no call site to wrap — so they stay
     DETECTED.
     """
-    return candidate.kind in ("mutation", "ai") and candidate.category != "ai-dependency"
+    return candidate.kind in WRAPPABLE_KINDS and candidate.category != "ai-dependency"
 
 
 def initial_state(candidate: Candidate) -> ActionState:
