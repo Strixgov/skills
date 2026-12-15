@@ -28,7 +28,7 @@ import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { dirname, join, resolve, basename } from "node:path";
 import { tmpdir } from "node:os";
-import { findings } from "./artifact_scan.mjs";
+import { findings, claimsProof } from "./artifact_scan.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const UPGRADE = join(HERE, "upgrade_page.mjs");
@@ -64,8 +64,10 @@ report.scan_before = {
 report.diagnosis = before.map((f) => ({ code: f.code, severity: f.severity, detail: f.detail, remedy: f.remedy }));
 
 // A page that claims no proof is not ours to govern. Saying so is the answer.
-const CLAIMS = /crypto\.subtle\.verify|<strix-verify|recordCanonicalJson|\/api\/public\/proof\/|@strixgov\/verifier/i;
-if (!CLAIMS.test(html)) {
+// The test comes from the shared rule table via claimsProof(), NOT from a local
+// regex: a second copy here meant a documentation page that merely mentioned
+// crypto.subtle.verify was reported as already carrying a check it never had.
+if (!claimsProof(html)) {
   report.outcome = "not_a_proof_page";
   report.unchecked.push("nothing — this page makes no proof claim, so there is no control to apply");
   emit(0);

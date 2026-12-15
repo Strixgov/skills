@@ -31,6 +31,20 @@ publish — whether a page's proof will actually verify where it lands.
 /strix-govern-artifact page.html --out fixed.html   # scan, diagnose, apply, evidence — one pass
 ```
 
+## Documenting verification is not performing it
+
+Detectors are scoped to regions of a page, so prose, `<code>` samples and
+`<script type="text/plain">` blocks are read as what they are: the page writing
+*about* proof, not making any. A scan can now answer **this page makes no proof
+claim** — which is an answer, not a clean bill of health, and it is kept out of
+coverage rather than counted as governed.
+
+Two deliberate exceptions, both one-way. The credential and private-key rules
+read the whole page, because publishing publishes every byte and a key pasted
+into a paragraph is just as leaked. And a visible verdict band still counts as a
+proof claim, so a page asserting `VERIFIED` with nothing behind it stays
+governable instead of being waved through.
+
 ## One sentence
 
 > *Scan this artifact, diagnose its governance gaps, apply the appropriate Strix

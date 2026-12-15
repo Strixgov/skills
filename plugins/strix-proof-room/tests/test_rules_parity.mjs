@@ -57,7 +57,20 @@ const CORPUS = {
   "nodecrypto.html": `<script type="module">import {x} from "node:crypto"; var y=signedBytes;</script>`,
   "jwkd.html": `<script>var j={kty:"OKP",crv:"Ed25519","d":"zz"}; crypto.subtle.verify(1,2,3)</script>`,
   "cdn.html": `<script src="https://cdn.jsdelivr.net/gh/a/b.js"></script><p>recordCanonicalJson</p>`,
+  // Rule-table v2 regions. These pages DESCRIBE proof; they perform none. Both
+  // scanners must agree that they are clean AND that they make no claim —
+  // disagreeing here is how a documentation tree reported itself 100% governed.
+  "doc-prose.html": `<p>Call <code>crypto.subtle.verify</code> over <code>recordCanonicalJson</code>.</p>`,
+  "doc-raw.html": `<script type="text/plain" id="raw">crypto.subtle.verify + recordCanonicalJson</script><script>var a=1;</script>`,
+  "doc-token.html": `<p>Never write a static <code>VERIFIED</code> into a page.</p>`,
+  "doc-url.html": `<p>Fetch it from <code>https://www.strixgov.com/api/public/proof/1</code>.</p>`,
+  "doc-quoted-embed.html": `<p>Use <code>&lt;strix-verify&gt;</code> with a <code>proof-base</code>.</p>`,
+  "handler.html": `<div onclick='fetch("https://example.org/x")'>go</div>`,
 };
+
+// Pages that only talk about proof, and the verdict both scanners must reach.
+const DOCUMENTATION = ["doc-prose.html", "doc-raw.html", "doc-token.html",
+                       "doc-url.html", "doc-quoted-embed.html"];
 for (const [name, html] of Object.entries(CORPUS)) writeFileSync(join(DIR, name), html);
 
 const py = JSON.parse(execFileSync("python3", ["-c", `
@@ -82,6 +95,47 @@ for (const [name, html] of Object.entries(CORPUS)) {
   ok(JSON.stringify(jsCodes) === JSON.stringify(pyCodes),
      `${name}: Node and Python disagree\n  node:   ${jsCodes.join(",") || "(none)"}\n  python: ${pyCodes.join(",") || "(none)"}`);
 }
+
+// Documenting verification is not performing it — in BOTH languages.
+for (const name of DOCUMENTATION) {
+  ok(findings(CORPUS[name]).length === 0, `${name}: Node reports a finding on a page that only describes proof`);
+  ok(py[name].codes.length === 0, `${name}: Python reports a finding on a page that only describes proof`);
+  ok(py[name].claims === false, `${name}: a page that only describes proof must not register as a proof claim`);
+}
+
+// Every detector must say where it is allowed to match; an unscoped detector
+// silently reverts to the whole-document behaviour this version removed.
+for (const name of Object.keys(rules.detectors)) {
+  ok(Array.isArray(rules.detector_scopes?.[name]) && rules.detector_scopes[name].length > 0,
+     `detector ${name} has no detector_scopes entry`);
+}
+const REGIONS = new Set(["script_exec", "script_data", "script_text", "markup",
+                         "prose", "prose_standalone", "code_sample", "document"]);
+for (const [name, scope] of Object.entries(rules.detector_scopes)) {
+  for (const r of scope) ok(REGIONS.has(r), `detector ${name} names unknown region "${r}"`);
+}
+// Publishing publishes every byte: the two leak rules must never be narrowed.
+for (const name of ["jwk_private_scalar", "jwk_ed25519"]) {
+  ok(rules.detector_scopes[name].includes("document"),
+     `${name} must stay document-wide: a key in prose is just as published`);
+}
+
+// A mixed scope must not apply the prose_standalone length rule to markup.
+// proof_claim's scope names prose_standalone AND markup; flattening the two let
+// the length limit reject any long tag, so a fully-attributed <strix-verify>
+// silently stopped counting as a proof claim. The tag below is deliberately
+// longer than prose_standalone_max_chars.
+const LONG_TAG = `<strix-verify evidence-id="5686" proof-base="https://www.strixgov.com"></strix-verify>`;
+ok(LONG_TAG.length > rules.prose_standalone_max_chars,
+   "the fixture is longer than the standalone limit, or it proves nothing");
+writeFileSync(join(DIR, "longtag.html"), LONG_TAG);
+const pyLong = JSON.parse(execFileSync("python3", ["-c", `
+import sys, json
+sys.path.insert(0, ${JSON.stringify(PYSCAN)})
+import claim_scanner as c
+print(json.dumps(c._claims_proof(open(${JSON.stringify(join(DIR, "longtag.html"))}).read(), c.load_rules())))
+`], { encoding: "utf8" }));
+ok(pyLong === true, "a long <strix-verify> tag still registers as a proof claim (Python)");
 
 // The page this whole change exists to fix must be seen as an action point.
 ok(py["embed.html"].claims === true,

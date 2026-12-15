@@ -1,6 +1,6 @@
 {
   "schema": "strix.artifact_claim_rules/v1",
-  "version": 1,
+  "version": 2,
   "comment": [
     "The single source of truth for what makes a published page's proof unsound.",
     "Two scanners execute this table: strix-proof-room/scripts/artifact_scan.mjs (Node)",
@@ -15,7 +15,18 @@
     "  blocks_governance  the page claims proof it cannot deliver -> not governed",
     "  advisory           the page is governed but under-states its own limits",
     "",
-    "'proof_claim' decides whether a page is an action point at all. It must stay WIDER than 'verification_present': a page that tries to verify through an embed makes a proof claim even though it runs no check itself - and that is precisely the page most likely to be broken, so a narrow gate hides the bug it exists to find."
+    "'proof_claim' decides whether a page is an action point at all. It must stay WIDER than 'verification_present': a page that tries to verify through an embed makes a proof claim even though it runs no check itself - and that is precisely the page most likely to be broken, so a narrow gate hides the bug it exists to find. Its scope includes prose_standalone because a page whose visible verdict band says VERIFIED is making a proof claim to its reader even with no code behind it - that is the UNEARNED_VERDICT page, and it must stay governable rather than being waved through as 'not a proof page'.",
+    "",
+    "v2 adds REGIONS. Before v2 every detector matched the whole document, so a page that DOCUMENTED verification read as one that PERFORMED it: prose, <code> samples and <script type=\"text/plain\"> blocks all counted as running code. A detector now names the regions it may match in:",
+    "  script_exec  inline <script> bodies of an executable type, plus on* handler attributes",
+    "  script_data  <script> bodies the browser does not execute but the PAGE USES: application/json and friends. Inlined signed bytes live here.",
+    "  script_text  <script> bodies that are a blob for a human: text/plain, text/template. A page offering its own instructions as copy-paste text is not thereby making a proof claim, which is why this is its own region and not script_data.",
+    "  markup       tags and attributes outside script bodies",
+    "  prose        text a reader sees: text nodes outside <script> and <style>",
+    "  code_sample  text inside <code>, <pre>, <kbd> or <samp>: material the page QUOTES rather than asserts. A page naming <code>VERIFIED</code> in a table of what the word means is not announcing a verdict, and a <code>crypto.subtle.verify</code> in a sentence is not a check.",
+    "  prose_standalone  a prose text node that is nothing but the match, or is short enough (prose_standalone_max_chars) that the match is the node's point - a verdict BAND, not a word in a sentence",
+    "  document     every region; used for the negative checks, where matching more widely means accusing less",
+    "Segments are matched one at a time, never concatenated, so text cannot borrow context from a neighbour it does not touch."
   ],
   "script_hosts_allowed": [
     "cdnjs.cloudflare.com",
@@ -129,5 +140,60 @@
     "jwk_ed25519": "Ed25519|OKP",
     "fetch_context": "\\b(fetch|XMLHttpRequest|\\.open|WebSocket|axios|EventSource)\\b",
     "proof_claim": "crypto\\.subtle\\.verify|subtle\\.verify|\\bverifyAsync\\b|\\bed25519\\.verify\\b|\\b(VERIFIED|SIGNATURE VALID|PROOF VERIFIED)\\b|recordCanonicalJson|signedBytes|canonicalJson|<strix-verify|proof-base|@strixgov/verifier|/api/public/proof/"
-  }
+  },
+  "script_exec_types": [
+    "",
+    "module",
+    "text/javascript",
+    "application/javascript",
+    "text/ecmascript",
+    "application/ecmascript",
+    "module/javascript"
+  ],
+  "prose_standalone_max_chars": 40,
+  "detector_scopes": {
+    "verification_present": [
+      "script_exec"
+    ],
+    "verdict_asserted": [
+      "prose_standalone"
+    ],
+    "signed_bytes_present": [
+      "script_exec",
+      "script_data"
+    ],
+    "scope_stated": [
+      "document"
+    ],
+    "independent_path": [
+      "document"
+    ],
+    "jwk_private_scalar": [
+      "document"
+    ],
+    "jwk_ed25519": [
+      "document"
+    ],
+    "fetch_context": [
+      "script_exec"
+    ],
+    "proof_claim": [
+      "script_exec",
+      "script_data",
+      "markup",
+      "prose_standalone"
+    ]
+  },
+  "quoted_elements": [
+    "code",
+    "pre",
+    "kbd",
+    "samp"
+  ],
+  "script_data_types": [
+    "application/json",
+    "application/ld+json",
+    "importmap",
+    "speculationrules"
+  ]
 }
