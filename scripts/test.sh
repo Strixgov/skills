@@ -34,6 +34,7 @@ echo "========================================================================"
 run "proof-room / renderer"        plugins/strix-proof-room node tests/test_renderer.mjs
 run "proof-room / artifact-scan"   plugins/strix-proof-room node tests/test_artifact_scan.mjs
 run "proof-room / rules-parity"    plugins/strix-proof-room node tests/test_rules_parity.mjs
+run "proof-room / govern"          plugins/strix-proof-room node tests/test_govern.mjs
 run "personal / claim-lifecycle"   plugins/strix-personal   python3 tests/test_claim_lifecycle.py
 run "personal / page-tamper"       plugins/strix-personal   python3 tests/test_page_tamper.py
 run "siem / preflight"             plugins/strix-siem       node tests/test_preflight.mjs
