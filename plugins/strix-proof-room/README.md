@@ -38,7 +38,7 @@ Exit codes: `0` rendered · `1` invalid/unreadable manifest · `2` usage error.
 |---|---|
 | `commands/strix-proof-room.md` | The `/strix-proof-room` slash command. |
 | `bin/strix-proof-room` | Node CLI: manifest JSON → standalone HTML page. |
-| `lib/drop-adapter.mjs` | Verbatim MIT `@strixgov/proof-fabric-drop-adapter` — renders proof, never determines it. |
+| `lib/drop-adapter.mjs` | Verbatim MIT `@strixgov/proof-fabric-drop-adapter`, **vendored here — it is not published on npm, so there is nothing to install**. Renders proof, never determines it. |
 | `examples/proof-room-minimal.json` | A complete, valid minimal manifest (record 5686). |
 
 ## Manifest contract (what makes a room renderable)
@@ -67,6 +67,9 @@ receipt bound to the publish — is a separate, authenticated step on the Strix
 Console (Proof Fabric). To verify any one record independently, use the
 `strix-verifier` plugin or `npx @strixgov/verifier@latest <evidenceId>`.
 
-The bundled adapter is a verbatim copy of the MIT-published
-`@strixgov/proof-fabric-drop-adapter` — never a re-implementation. Source:
-<https://github.com/Strixgov/strix>.
+The bundled adapter is a verbatim copy of `@strixgov/proof-fabric-drop-adapter`
+— never a re-implementation. **That package is not published on npm and is not
+in the public `Strixgov/strix` mirror** (both checked 2026-12-15), so
+`lib/drop-adapter.mjs` in this plugin is the public copy. It carries the MIT
+licence of this repository; read the file itself rather than looking for a
+package to install.

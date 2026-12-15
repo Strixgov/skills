@@ -1810,7 +1810,17 @@ def _ref_dep_candidates(rel: str, text: str) -> list[Candidate]:
 # best-effort; if importing the package version fails we fall back to a
 # sentinel so the SARIF still validates.
 _TOOL_NAME = "solo-govern"
-_TOOL_INFORMATION_URI = "https://github.com/Tarshann/solo-builder-core"
+# LOCAL VENDOR EDIT (2026-12-15, strix-personal in Strixgov/skills).
+# Upstream this read https://github.com/Tarshann/solo-builder-core. That URI is
+# emitted into SARIF as run.tool.driver.informationUri AND as the base of every
+# rule's helpUri, so external consumers — GitHub code scanning, IDEs — follow it.
+# The repository is not publicly readable under either org name (raw.github
+# usercontent returned 404 for Strixgov/ and Tarshann/ alike on 2026-12-15,
+# while a known-public control returned 200), so every such link was a dead end
+# for anyone outside Strix. The product homepage is public, stable across the
+# 2026-12-08 org rename, and is what the package's own PyPI metadata lists as
+# its Homepage. Fix belongs upstream in solo-builder-core; re-apply on re-vendor.
+_TOOL_INFORMATION_URI = "https://www.strixgov.com"
 _SARIF_SCHEMA_URI = (
     "https://raw.githubusercontent.com/oasis-tcs/sarif-spec/master/Schemata/sarif-schema-2.1.0.json"
 )
