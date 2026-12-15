@@ -40,6 +40,7 @@ There is no `npm install` for it, by design — see the banner above.
 | `/siem-dryrun` | preview records as SIEM events — the inert form runs with nothing configured and contacts no destination |
 | `/siem-forward` | forward to a real destination; refuses while a legal gate or the owner hold is open |
 | `/siem-reconcile` | read back what the receiver indexed and compare it record by record |
+| `/siem-health` | summarize matched / missing / mismatched / accepted-but-unchecked across reports — offline |
 
 ## What it refuses, and why that is the point
 
