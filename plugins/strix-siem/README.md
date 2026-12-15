@@ -4,9 +4,16 @@ Drive the Strix SIEM forwarder from Claude. Inspect the release gates, choose
 signed evidence, rehearse a delivery locally, and reconcile what a receiver
 actually indexed.
 
+> **Operator and authorized design-partner preview.** This plugin drives a
+> separately provisioned `@strixgov/siem-forwarder`. That package is private
+> and UNLICENSED: it is **not bundled here, not published on npm, and not in
+> the public `Strixgov/strix` mirror** (all three observed 2026-12-15). Without
+> an authorized installation every command refuses. If you need one, write to
+> hello@strixgov.com naming the SIEM you intend to forward to.
+
 **This plugin carries no SIEM transport, no event schema, no signer and no
 verifier.** `@strixgov/siem-forwarder` already has all four. The plugin finds
-your installation and calls it. Without one it exits 4 and says so.
+your installation and calls it. Without one it exits 4 and explains why.
 
 ## Install
 
@@ -15,11 +22,13 @@ your installation and calls it. Without one it exits 4 and says so.
 /plugin install strix-siem@strixgov
 ```
 
-Point it at a forwarder checkout once:
+Point it at an authorized forwarder checkout once:
 
 ```
 export STRIX_SIEM_FORWARDER_HOME=/path/to/packages/strixgov-siem-forwarder
 ```
+
+There is no `npm install` for it, by design — see the banner above.
 
 ## Commands
 

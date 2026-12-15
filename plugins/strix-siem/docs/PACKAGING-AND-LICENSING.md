@@ -21,6 +21,18 @@ The plugin contains: one discovery script, six command files, one skill, two
 test files, and documentation. It contains no forwarder source. The reuse
 matrix records zero lines of transport, schema, signing or verification code.
 
+## Where the forwarder is, and is not (observed 2026-12-15)
+
+| Surface | State | How it was checked |
+|---|---|---|
+| npm, `@strixgov/siem-forwarder` | **absent** | registry returns 404 / `Not found` |
+| public `Strixgov/strix` mirror | **absent** | `raw.githubusercontent.com/.../packages/strixgov-siem-forwarder/package.json` → 404, while `strixgov-verifier`, `tool-gateway` and `strixgov-mcp-proxy` return 200 at the identical path shape; the mirror README lists 23 packages and mentions SIEM zero times |
+| this plugin | **not bundled** | zero lines of forwarder source; see the reuse matrix |
+
+The three 200s are the control that makes the 404 a finding rather than an
+artifact of a wrong path. This is an observation, not a decision: it is what
+C7 being open currently looks like from outside.
+
 ## Why this is a real resolution and not a dodge
 
 C7 asks for a licence decision **for every distributed artifact**. Under this

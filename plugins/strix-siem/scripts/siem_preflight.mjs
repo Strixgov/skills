@@ -153,10 +153,42 @@ const parseTap = (out) => {
 
 const found = locate();
 if (!found) {
-  const msg = 'the Strix SIEM forwarder was not found. This plugin drives the existing ' +
-    'package rather than shipping its own; point it at a checkout with --forwarder <dir> ' +
-    'or set STRIX_SIEM_FORWARDER_HOME.';
-  if (asJson) console.log(JSON.stringify({ ok: false, error: msg, searched: CANDIDATES() }, null, 2));
+  /* The missing-dependency message has to be truthful about WHY it is missing,
+     because the honest answer is not "you forgot to install it". The forwarder
+     is private and UNLICENSED, it is not on npm, and it is not in the public
+     Strixgov/strix mirror (all three observed 2026-12-15). So `npm install`
+     cannot work and no amount of searching will find it; the only route is an
+     authorized provisioning request. Saying "point it at a checkout" alone
+     would send a reader looking for something that is not there. */
+  const msg = [
+    'the Strix SIEM forwarder was not found, and it cannot be fetched.',
+    '',
+    '  @strixgov/siem-forwarder is a private, UNLICENSED package. It is not on npm',
+    '  and it is not in the public Strixgov/strix mirror, so there is nothing to',
+    '  install. This plugin drives an authorized installation; it ships none of it.',
+    '',
+    '  If you already have one, point at it:',
+    '    --forwarder <dir>   or   STRIX_SIEM_FORWARDER_HOME=<dir>',
+    '',
+    '  If you do not, this plugin is an operator and authorized design-partner',
+    '  preview. Request provisioning from Strix at hello@strixgov.com, naming the',
+    '  SIEM you intend to forward to. Nothing here provisions credentials or',
+    '  downloads restricted code on your behalf.',
+  ].join('\n');
+  if (asJson) console.log(JSON.stringify({
+    ok: false,
+    error: msg,
+    dependency: {
+      package: '@strixgov/siem-forwarder',
+      bundled: false,
+      onNpm: false,
+      inPublicMirror: false,
+      observedOn: '2026-12-15',
+      obtainBy: 'authorized provisioning request to hello@strixgov.com',
+      audience: 'operator and authorized design-partner preview',
+    },
+    searched: CANDIDATES(),
+  }, null, 2));
   else console.error(msg + '\n\nsearched:\n  ' + CANDIDATES().join('\n  '));
   process.exit(4);
 }
