@@ -26,6 +26,7 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
+import { regions, segmentsFor } from "../lib/regions.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 export const RULES = JSON.parse(
@@ -35,9 +36,46 @@ export const RULES = JSON.parse(
 const byCode = new Map(RULES.rules.map((r) => [r.code, r]));
 const det = (name, flags = "i") => new RegExp(RULES.detectors[name], flags);
 
+/** The regions a detector may match in. A detector with no entry is a table bug. */
+export function scopeOf(name) {
+  const s = RULES.detector_scopes?.[name];
+  if (!s) throw new Error(`detector "${name}" has no entry in detector_scopes`);
+  return s;
+}
+
+/**
+ * Does this detector match anywhere it is ALLOWED to match?
+ *
+ * Segments are tested one at a time. "prose_standalone" additionally requires
+ * the match to be the point of the text node rather than a word inside a
+ * sentence: either the node is nothing but the match, or it is short enough
+ * that it reads as a verdict band and not as prose about one.
+ */
+function matchesIn(reg, name, flags = "i") {
+  const scope = scopeOf(name);
+  const re = det(name, flags);
+  // The standalone rule is about PROSE. It must not be applied to markup or
+  // script segments that happen to share a mixed scope.
+  const standaloneProse = scope.includes("prose_standalone") && !scope.includes("prose");
+  const whole = new RegExp(`^(?:${RULES.detectors[name]})$`, flags);
+  const limit = RULES.prose_standalone_max_chars ?? 40;
+  for (const [region, segs] of segmentsFor(reg, scope)) {
+    const strict = standaloneProse && region === "prose";
+    for (const seg of segs) {
+      if (!strict) { if (re.test(seg.text)) return true; continue; }
+      const t = seg.text.trim();
+      if (!t) continue;
+      if (whole.test(t)) return true;
+      if (t.length <= limit && re.test(t)) return true;
+    }
+  }
+  return false;
+}
+
 /** Run the shared rule table over a page. Pure: no IO, no network. */
 export function findings(html) {
   const out = [];
+  const reg = regions(html, RULES.script_exec_types, RULES.quoted_elements, RULES.script_data_types);
   const fire = (code, detail) => {
     const r = byCode.get(code);
     // A rule referenced but not defined is a bug in the table, not a clean page.
@@ -62,26 +100,40 @@ export function findings(html) {
   }
 
   // ---- structural: runtime fetches to hosts an artifact cannot reach --------
+  // Only code that RUNS can fetch. A URL in a paragraph, or in a text/plain
+  // block quoting a page's source, is documentation; flagging it was the bug.
   const ctx = det("fetch_context");
   const fetched = new Set();
-  for (const m of html.matchAll(/https?:\/\/([a-z0-9.-]+)[^\s"'`<>]*/gi)) {
-    if (ctx.test(html.slice(Math.max(0, m.index - 120), m.index + 40))) fetched.add(m[1].toLowerCase());
+  for (const [, segs] of segmentsFor(reg, scopeOf("fetch_context"))) for (const seg of segs) {
+    for (const m of seg.text.matchAll(/https?:\/\/([a-z0-9.-]+)[^\s"'`<>]*/gi)) {
+      // Context is read inside this segment only: text must not borrow
+      // meaning from a line it never touches.
+      const around = seg.text.slice(Math.max(0, m.index - 120), m.index + 40);
+      if (ctx.test(around)) fetched.add(m[1].toLowerCase());
+    }
   }
   for (const host of fetched) {
     fire("RUNTIME_FETCH_BLOCKED", `the page fetches from ${host} at view time`);
   }
 
   // ---- structural: a verdict nothing in the page could have produced -------
-  const checks = det("verification_present").test(html);
-  if (det("verdict_asserted", "").test(html) && !checks) fire("UNEARNED_VERDICT");
-  if (checks && !det("signed_bytes_present").test(html)) fire("CHECK_WITHOUT_BYTES");
+  // "checks" means code that RUNS verifies something — not a page that
+  // describes verification. That distinction is the whole point of regions.
+  const checks = matchesIn(reg, "verification_present");
+  if (matchesIn(reg, "verdict_asserted", "") && !checks) fire("UNEARNED_VERDICT");
+  if (checks && !matchesIn(reg, "signed_bytes_present")) fire("CHECK_WITHOUT_BYTES");
 
   // ---- structural: publishing an artifact publishes everything in it -------
-  if (det("jwk_private_scalar").test(html) && det("jwk_ed25519").test(html)) fire("PRIVATE_SCALAR_IN_PAGE");
+  // Scoped to the whole document ON PURPOSE. Publishing a page publishes every
+  // byte of it, so a key pasted into a paragraph is just as leaked as one in a
+  // script. For a security rule the safe error is firing too often.
+  if (matchesIn(reg, "jwk_private_scalar") && matchesIn(reg, "jwk_ed25519")) fire("PRIVATE_SCALAR_IN_PAGE");
 
   // ---- structural: what the page is honest about ---------------------------
-  if (checks && !det("scope_stated").test(html)) fire("SCOPE_NOT_STATED");
-  if (checks && !det("independent_path").test(html)) fire("NO_INDEPENDENT_PATH");
+  // Negative checks: matching more widely means accusing less, so these read
+  // the whole document. A scope note is honest whether prose or script paints it.
+  if (checks && !matchesIn(reg, "scope_stated")) fire("SCOPE_NOT_STATED");
+  if (checks && !matchesIn(reg, "independent_path")) fire("NO_INDEPENDENT_PATH");
 
   // ---- regex rules from the table ------------------------------------------
   for (const r of RULES.rules) {
@@ -93,6 +145,22 @@ export function findings(html) {
   return out;
 }
 
+/**
+ * Does this page present proof to a reader at all?
+ *
+ * Deliberately WIDER than "runs a check": a page that defers verification to an
+ * embed is still making a proof claim, and it is the likeliest to be broken.
+ * But scoped to markup, script and data regions, so a page that merely writes
+ * ABOUT proof is not governed as though it made one.
+ *
+ * Exported because govern_artifact.mjs needs the same answer. It used to carry
+ * its own copy of this test, which meant the rule table had a second, silent
+ * definition that drifted the moment this one was scoped.
+ */
+export function claimsProof(html) {
+  return matchesIn(regions(html, RULES.script_exec_types, RULES.quoted_elements, RULES.script_data_types), "proof_claim");
+}
+
 function report(file, html, asJson) {
   const results = findings(html);
   const blocking = results.filter((r) => r.severity === "blocking");
@@ -102,13 +170,19 @@ function report(file, html, asJson) {
     console.log(JSON.stringify({
       schema: "strix.artifact_scan/v1", file,
       blocking: blocking.length, advisory: advisory.length,
+      // A page making no proof claim is not "governed" — there is nothing here
+      // to govern. Reporting it as governed inflates every coverage number.
+      claims_proof: claimsProof(html),
       governed: blocking.length === 0,
       findings: results,
     }, null, 2));
   } else {
     console.log(`\nStrix artifact scan — ${file}`);
     console.log("=".repeat(60));
-    if (results.length === 0) {
+    if (results.length === 0 && !claimsProof(html)) {
+      console.log("\nThis page makes no proof claim. It names no evidence, runs no");
+      console.log("check, and states no verdict — so there is nothing here to govern.");
+    } else if (results.length === 0) {
       console.log("\nNo finding. This page's proof does not depend on anything an");
       console.log("artifact host blocks, and it does not state a verdict it cannot reach.");
     }

@@ -154,13 +154,21 @@ State these when they apply rather than working around them.
 - **A page's signal expires** when its executable surface changes — any inline
   script or script `src`, which includes the inlined signed bytes. Prose and CSS
   edits do not expire it. An expired signal is reported, not dropped silently.
-- **A page that *documents* verification is currently treated as one that
-  *performs* it.** The detectors match the whole document, so prose or code
-  examples containing `crypto.subtle.verify` make a documentation page register
-  as a proof page — this instruction page included. It shows up in the rollup as
-  `wrapped` and may draw `CHECK_WITHOUT_BYTES` / `SCOPE_NOT_STATED` advisories.
-  Known defect. Exclude docs from `--root`, and do not read those advisories as
-  findings against a page that never claimed to verify anything.
+- **Documenting verification is not performing it.** Detectors are scoped to
+  regions, so a page that only writes *about* proof is not governed as though it
+  made one. What counts as running code: inline `<script>` of an executable
+  type, and `on*` handler attributes. What does not: `<code>`, `<pre>`, `<kbd>`,
+  `<samp>`, `<script type="text/plain">`, and ordinary prose. A verdict counts
+  only when it is the point of the text node it sits in — a band saying
+  `VERIFIED`, not the word inside a sentence about verdicts.
+  Two deliberate exceptions, both one-way: the credential and private-key rules
+  read the **whole page**, because publishing publishes every byte and a key
+  pasted into a paragraph is just as leaked; and `proof_claim` also counts a
+  visible verdict band, so a page asserting `VERIFIED` with nothing behind it
+  stays governable instead of being waved through as "not a proof page".
+  This means a scan can now say **this page makes no proof claim** — that is an
+  answer, not a clean bill of health. Report it as `not a proof page`, never as
+  governed, and do not count it in coverage.
 - **`wrapped` is the static ceiling.** No scan can place a page past it.
 
 ---
@@ -171,7 +179,7 @@ For each artifact, give exactly this and no more:
 
 ```
 <title> (<slug>)   mine|shared
-  scan      N blocking, N advisory
+  scan      N blocking, N advisory | not a proof page
   action    re-rendered | fixed <FINDING> | no change needed | refused: <reason>
   tamper    clean=<state> altered=<state> | not run: <reason>
   published <new version> | not published: awaiting approval
@@ -180,3 +188,6 @@ For each artifact, give exactly this and no more:
 
 The `unchecked` line is not optional. If there is nothing, write `nothing`.
 An artifact you could not assess is reported as unassessed — never as clean.
+An artifact that makes no proof claim is reported as `not a proof page` — never
+as governed, and never counted in a coverage figure. A page with nothing to
+govern is not evidence that governance is working.

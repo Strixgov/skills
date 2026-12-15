@@ -106,5 +106,34 @@ for (const r of [plain, liar, dry]) {
   ok(r.schema === "strix.govern_artifact/v1", "the report is versioned");
 }
 
+
+// ---- the claim gate is the rule table's, not a second copy ----------------
+// govern_artifact.mjs used to carry its own CLAIMS regex matching the whole
+// document. A documentation page naming crypto.subtle.verify was then reported
+// as "already carries a check that can run here" — a page with no check at all.
+const DOC_PAGE = `<html><body><h1>How we verify</h1>
+  <p>Call <code>crypto.subtle.verify</code> over <code>recordCanonicalJson</code>.</p>
+  <p>Offline: <code>npx @strixgov/verifier@latest 5686</code>.</p></body></html>`;
+{
+  const r = run("docpage.html", DOC_PAGE, ["--dry-run"]);
+  ok(r.outcome === "not_a_proof_page",
+     `a documentation page is not governed (got ${r.outcome})`);
+  ok(r.__untouched, "a page that makes no proof claim is left untouched");
+  ok(r.control === null || r.control?.applied !== true,
+     "no control is applied to a page that makes no proof claim");
+}
+{
+  // ...and a page that really does defer to an embed is still a proof claim.
+  const r = run("embedclaim.html",
+    `<html><body><strix-verify evidence-id="1"></strix-verify></body></html>`, ["--dry-run"]);
+  ok(r.outcome !== "not_a_proof_page", "an embed page still registers as a proof claim");
+}
+{
+  // A visible verdict band with nothing behind it is a claim to the reader,
+  // whatever the code says — it must stay governable, not be waved through.
+  const r = run("band.html", `<html><body><h1>VERIFIED</h1></body></html>`, ["--dry-run"]);
+  ok(r.outcome !== "not_a_proof_page", "a bare verdict band still registers as a proof claim");
+}
+
 console.log(`${pass} passed, ${fail} failed`);
 process.exit(fail === 0 ? 0 : 1);

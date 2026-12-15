@@ -6,6 +6,8 @@ import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { scopeOf, claimsProof } from "../scripts/artifact_scan.mjs";
+
 const SCAN = join(dirname(fileURLToPath(import.meta.url)), "..", "scripts", "artifact_scan.mjs");
 const DIR = mkdtempSync(join(tmpdir(), "strix-scan-"));
 let pass = 0, fail = 0;
@@ -72,6 +74,83 @@ ok(codes(scan(`<script>crypto.subtle.verify(a,b,c);var r={recordCanonicalJson:1}
    "advises stating that VERIFIED is not EXECUTED");
 ok(codes(scan(`<script>crypto.subtle.verify(a,b,c);var r={recordCanonicalJson:1}</script>`)).includes("NO_INDEPENDENT_PATH"),
    "advises carrying an off-page verification path");
+
+// ---- REGIONS: documenting verification is not performing it ---------------
+// Before rule-table v2 every detector matched the whole document, so each of
+// these pages was accused of something. They describe proof; they make none.
+
+const DOC_PROSE = `<html><body>
+  <p>In a browser call <code>crypto.subtle.verify</code> directly.</p>
+  <p>Inline the <code>recordCanonicalJson</code> bytes beside it.</p>
+</body></html>`;
+ok(codes(scan(DOC_PROSE)).length === 0,
+   "prose naming crypto.subtle.verify is documentation, not a check");
+
+const DOC_RAW = `<html><body><p>Copy this:</p>
+  <script type="text/plain" id="raw">call crypto.subtle.verify over recordCanonicalJson</script>
+  <script>document.getElementById("raw");</script></body></html>`;
+ok(codes(scan(DOC_RAW)).length === 0,
+   "a text/plain copy block is a blob for a human, not executable code");
+
+ok(codes(scan(`<p>No static <code>VERIFIED</code>, ever.</p>`)).length === 0,
+   "a page NAMING the token VERIFIED is not asserting a verdict");
+
+ok(codes(scan(`<p>The lifecycle ends at VERIFIED once a tamper run has passed.</p>`)).length === 0,
+   "VERIFIED inside a sentence is prose about a verdict, not a verdict");
+
+ok(codes(scan(`<p>Fetch it from <code>https://www.strixgov.com/api/public/proof/5686</code>.</p>`))
+     .length === 0,
+   "a URL quoted in prose is not a runtime fetch");
+
+// The data deliberately carries a fetch-context word, so this fails unless the
+// detector is genuinely scoped to code that runs.
+ok(!codes(scan(`<script type="application/json">{"how":"fetch this","url":"https://example.org/x"}</script>`))
+     .includes("RUNTIME_FETCH_BLOCKED"),
+   "a URL in inlined JSON data is not a fetch, even next to the word fetch");
+
+// ---- and the real thing still fires ---------------------------------------
+ok(codes(scan(`<div class="band">PROOF VERIFIED</div>`)).includes("UNEARNED_VERDICT"),
+   "a verdict band with no check is still caught");
+ok(codes(scan(`<p>Status: VERIFIED</p>`)).includes("UNEARNED_VERDICT"),
+   "a short labelled verdict is still caught");
+ok(codes(scan(`<script>fetch("https://example.org/x")</script>`)).includes("RUNTIME_FETCH_BLOCKED"),
+   "a fetch in code that RUNS is still caught");
+ok(codes(scan(`<div onclick='fetch("https://example.org/x")'>go</div>`))
+     .includes("RUNTIME_FETCH_BLOCKED"),
+   "an on* handler is code and is still read as code");
+ok(codes(scan(`<p>key <code>{"kty":"OKP","crv":"Ed25519","d":"zz"}</code></p>`))
+     .includes("PRIVATE_SCALAR_IN_PAGE"),
+   "a private scalar is flagged even in prose: publishing publishes every byte");
+ok(codes(scan(`<p>token <code>sk-abcdefghijklmnopqrstuvwx</code></p>`)).includes("SECRET_IN_PAGE"),
+   "a credential is flagged even in prose, for the same reason");
+
+// A URL sitting in code that runs is still only a fetch if something fetches
+// it. The word "fetch" in a neighbouring paragraph must not reach into the
+// script and turn an ordinary string into a network call.
+ok(codes(scan(`<p>You can fetch it yourself.</p><script>var u="https://example.org/x";</script>`))
+     .length === 0,
+   "a fetch-context word in prose does not reach into a script");
+ok(codes(scan(`<script>var u="https://example.org/x";</script><p>then fetch it</p>`)).length === 0,
+   "...nor does one that follows the script");
+
+// A detector with no scope must stop the scan, not quietly match everywhere:
+// reverting to whole-document matching is the exact bug this version removes.
+try { scopeOf("no_such_detector"); fail++; console.error("FAIL: an unscoped detector must throw"); }
+catch { ok(true, "an unscoped detector throws rather than defaulting to the whole document"); }
+
+// proof_claim mixes prose_standalone with markup. The standalone length rule
+// belongs to prose alone: applied to markup it rejected any long tag, so a
+// fully-attributed <strix-verify> stopped counting as a proof claim.
+const LONG = `<strix-verify evidence-id="5686" proof-base="https://www.strixgov.com"></strix-verify>`;
+ok(LONG.length > 40, "the fixture is longer than the standalone limit, or it proves nothing");
+ok(claimsProof(LONG) === true, "a long <strix-verify> tag still registers as a proof claim");
+ok(claimsProof(`<h1>VERIFIED</h1>`) === true, "a bare verdict band is a proof claim");
+ok(claimsProof(`<p>Never write a static <code>VERIFIED</code> into a page.</p>`) === false,
+   "naming the token in quoted material is not a proof claim");
+
+// A page that quotes its own source must not be read as running it.
+ok(codes(scan(`<pre>&lt;script&gt;crypto.subtle.verify(1)&lt;/script&gt;</pre>`)).length === 0,
+   "a <pre> block quoting a script is quoted material, not a script");
 
 // Usage.
 try { execFileSync("node", [SCAN], { encoding: "utf8", stdio: "pipe" }); fail++; console.error("FAIL: no-arg should exit 2"); }

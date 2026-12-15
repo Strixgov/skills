@@ -111,5 +111,57 @@ ok("NOT a statement that any signature is valid" in cs.KIND_LEGEND["states"]["wr
 ok("Static text analysis only" in cs.KIND_LEGEND["boundary"],
    "the page legend states its measurement boundary")
 
+# --- regions: a page that DESCRIBES proof is not an action point ------------
+# This is what rule-table v2 fixes. Before it, a documentation tree scanned
+# itself as a set of proof pages and reported 100% governed, because every
+# detector matched the whole document.
+_RULES = cs.load_rules()
+
+for _name, _html in [
+    ("prose naming the API", "<p>Call <code>crypto.subtle.verify</code> yourself.</p>"),
+    ("a text/plain copy blob",
+     '<script type="text/plain">crypto.subtle.verify recordCanonicalJson</script><script>var a=1;</script>'),
+    ("the token named, not asserted", "<p>Never write a static <code>VERIFIED</code>.</p>"),
+    ("a URL quoted in prose", "<p>Fetch from <code>https://www.strixgov.com/api/public/proof/1</code>.</p>"),
+    ("markup quoted as an example", "<p>Use <code>&lt;strix-verify&gt;</code> here.</p>"),
+]:
+    ok(cs.scan_page(_html, _RULES) == [],
+       f"a page that only describes proof is clean: {_name}")
+    ok(cs._claims_proof(_html, _RULES) is False,
+       f"a page that only describes proof makes no claim: {_name}")
+
+# --- and the pages that really are proof pages still register ---------------
+ok(cs._claims_proof('<script src="https://verify.strixgov.com/embed.js"></script>'
+                    "<strix-verify></strix-verify>", _RULES) is True,
+   "the embed page still registers as a proof claim")
+ok(cs._claims_proof('<script>crypto.subtle.verify(1,2,3)</script>', _RULES) is True,
+   "a page that runs the check still registers as a proof claim")
+ok(any(f.code == "UNEARNED_VERDICT" for f in cs.scan_page("<h1>VERIFIED</h1>", _RULES)),
+   "a verdict band with no check is still blocking")
+ok(any(f.code == "RUNTIME_FETCH_BLOCKED"
+       for f in cs.scan_page('<div onclick=\'fetch("https://example.org/x")\'>go</div>', _RULES)),
+   "an on* handler is still read as code that runs")
+ok(any(f.code == "PRIVATE_SCALAR_IN_PAGE"
+       for f in cs.scan_page('<p><code>{"kty":"OKP","crv":"Ed25519","d":"z"}</code></p>', _RULES)),
+   "a private scalar in prose is still flagged: publishing publishes every byte")
+
+# A fetch-context word in prose must not reach into a script and turn an
+# ordinary string into a network call.
+ok(cs.scan_page('<p>You can fetch it yourself.</p><script>var u="https://example.org/x";</script>',
+                _RULES) == [],
+   "a fetch-context word in prose does not reach into a script")
+
+# A detector with no scope must stop the scan, not quietly match everywhere.
+try:
+    cs._scope_of(_RULES, "no_such_detector")
+    ok(False, "an unscoped detector must raise rather than default to the whole document")
+except KeyError:
+    ok(True, "an unscoped detector raises rather than defaulting to the whole document")
+
+# A finding's line number must still point into the real document.
+_multi = "\n".join(["<html>", "<body>", '<script>fetch("https://example.org/x")</script>', "</body>"])
+_f = [f for f in cs.scan_page(_multi, _RULES) if f.code == "RUNTIME_FETCH_BLOCKED"]
+ok(_f and _f[0].line == 3, "a finding inside a segment still reports its line in the whole page")
+
 print(f"{PASS} passed, {FAIL} failed")
 sys.exit(0 if FAIL == 0 else 1)

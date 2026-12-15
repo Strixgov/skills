@@ -67,11 +67,171 @@ def _line_of(html: str, index: int) -> int:
     return html.count("\n", 0, index) + 1
 
 
+# --------------------------------------------------------------------------
+# REGIONS  (rule table v2)
+#
+# Before v2 every detector matched the whole document, so a page that
+# DOCUMENTED verification read as one that PERFORMED it. Text is now sorted by
+# what the browser will do with it, and a detector names where it may match.
+# The Node implementation is strix-proof-room/lib/regions.mjs; the two must
+# agree, and tests/test_rules_parity.mjs fails the build if they do not.
+# --------------------------------------------------------------------------
+
+_SCRIPT_EL = re.compile(r"<script\b([^>]*)>(.*?)</script\s*>", re.I | re.S)
+_STYLE_EL = re.compile(r"<style\b[^>]*>.*?</style\s*>", re.I | re.S)
+_TAG = re.compile(r"<[^>]*>")
+_HANDLER = re.compile(r"""\bon[a-z]+\s*=\s*(["'])(.*?)\1""", re.I | re.S)
+_TYPE = re.compile(r"""\btype\s*=\s*["']?([^"'\s>]*)""", re.I)
+
+
+def _script_type_of(attrs: str) -> str:
+    """A missing or empty type means JavaScript."""
+    m = _TYPE.search(attrs or "")
+    return ((m.group(1) if m else "") or "").strip().lower()
+
+
+def _script_region_of(attrs: str, exec_types: list[str], data_types: list[str]) -> str:
+    """Which region a <script> body belongs to, by its type attribute."""
+    t = _script_type_of(attrs)
+    if t in exec_types:
+        return "script_exec"
+    if t in data_types:
+        return "script_data"
+    return "script_text"
+
+
+def regions(html: str, exec_types: list[str], quoted_elements: list[str] | None = None,
+            data_types: list[str] | None = None) -> dict:
+    """Split a page into the regions a detector may match in.
+
+    Each region is a LIST OF (text, offset) segments, never one joined string:
+    joining would let a line borrow context from a line it never touches, which
+    is how a near-match detector invents findings.
+    """
+    out: dict[str, list[tuple[str, int]]] = {
+        "script_exec": [], "script_data": [], "script_text": [],
+        "markup": [], "prose": [], "code_sample": [],
+    }
+    data_types = data_types or []
+
+    # Spans the page QUOTES rather than asserts.
+    quoted: list[tuple[int, int]] = []
+    for el in (quoted_elements or []):
+        for m in re.finditer(rf"<{el}\b[^>]*>(.*?)</{el}\s*>", html, re.I | re.S):
+            quoted.append((m.start(), m.end()))
+
+    def in_quoted(i: int) -> bool:
+        return any(a <= i < b for a, b in quoted)
+
+    # Pass 1: carve out <script>/<style> as WHOLE elements. Scanning for open
+    # tags alone would be wrong: a page documenting its own markup contains the
+    # TEXT "<script ...>" inside a text/plain block, and that is content.
+    carved: list[tuple[int, int]] = []
+    for m in _SCRIPT_EL.finditer(html):
+        attrs, body = m.group(1), m.group(2)
+        body_offset = m.start() + m.group(0).index(body, len(attrs)) if body else m.end()
+        kind = _script_region_of(attrs, exec_types, data_types)
+        out[kind].append((body, body_offset))
+        out["markup"].append((f"<script{attrs}>", m.start()))
+        carved.append((m.start(), m.end()))
+    for m in _STYLE_EL.finditer(html):
+        carved.append((m.start(), m.end()))
+    carved.sort()
+
+    # Pass 2: everything outside splits into tags and text nodes.
+    outside: list[tuple[str, int]] = []
+    cursor = 0
+    for a, b in carved:
+        if a > cursor:
+            outside.append((html[cursor:a], cursor))
+        cursor = max(cursor, b)
+    if cursor < len(html):
+        outside.append((html[cursor:], cursor))
+
+    for text, base in outside:
+        last = 0
+        for m in _TAG.finditer(text):
+            if m.start() > last:
+                at = base + last
+                out["code_sample" if in_quoted(at) else "prose"].append((text[last:m.start()], at))
+            out["markup"].append((m.group(0), base + m.start()))
+            for h in _HANDLER.finditer(m.group(0)):
+                out["script_exec"].append((h.group(2), base + m.start() + h.start()))
+            last = m.end()
+        if last < len(text):
+            at = base + last
+            out["code_sample" if in_quoted(at) else "prose"].append((text[last:], at))
+    return out
+
+
+def _scope_of(rules: dict, name: str) -> list[str]:
+    scope = (rules.get("detector_scopes") or {}).get(name)
+    if not scope:
+        raise KeyError(f'detector "{name}" has no entry in detector_scopes')
+    return scope
+
+
+_ALL_REGIONS = ("script_exec", "script_data", "script_text", "markup", "prose", "code_sample")
+
+
+def _segments_for(reg: dict, scope: list[str]) -> list[tuple[str, list[tuple[str, int]]]]:
+    """Segments a detector may match in, grouped BY REGION.
+
+    Grouped rather than flattened because "prose_standalone" is a rule about
+    prose only. Flattening let it be applied to every region in a mixed scope,
+    which silently rejected any markup segment longer than the standalone
+    limit - so a long <strix-verify ...> tag stopped counting as a proof claim.
+    """
+    if "document" in scope:
+        names = list(_ALL_REGIONS)
+    else:
+        names, seen = [], set()
+        for s in scope:
+            n = "prose" if s == "prose_standalone" else s
+            if n not in seen:
+                seen.add(n)
+                names.append(n)
+    return [(n, reg.get(n, [])) for n in names]
+
+
+def _matches_in(reg: dict, rules: dict, name: str, flags: int = re.I) -> bool:
+    """Does this detector match anywhere it is ALLOWED to match?
+
+    "prose_standalone" additionally requires the match to be the POINT of the
+    text node, not a word inside a sentence: either the node is nothing but the
+    match, or it is short enough to read as a verdict band rather than prose
+    about one.
+    """
+    scope = _scope_of(rules, name)
+    pat = rules["detectors"][name]
+    rx = re.compile(pat, flags)
+    # The standalone rule is about PROSE. It must not be applied to markup or
+    # script segments that happen to share a mixed scope.
+    standalone_prose = "prose_standalone" in scope and "prose" not in scope
+    whole = re.compile(rf"^(?:{pat})$", flags)
+    limit = rules.get("prose_standalone_max_chars", 40)
+    for region, segs in _segments_for(reg, scope):
+        strict = standalone_prose and region == "prose"
+        for text, _ in segs:
+            if not strict:
+                if rx.search(text):
+                    return True
+                continue
+            t = text.strip()
+            if not t:
+                continue
+            if whole.match(t) or (len(t) <= limit and rx.search(t)):
+                return True
+    return False
+
+
 def scan_page(html: str, rules: dict | None = None) -> list[Finding]:
     """Run the shared rule table over one page's text. Pure: no IO, no network."""
     rules = rules or load_rules()
     by_code = {r["code"]: r for r in rules["rules"]}
     out: list[Finding] = []
+    reg = regions(html, rules["script_exec_types"], rules.get("quoted_elements"),
+                  rules.get("script_data_types"))
 
     def fire(code: str, detail: str | None = None, line: int = 1) -> None:
         # A rule referenced but not defined is a bug in the table, not a clean page.
@@ -99,30 +259,43 @@ def scan_page(html: str, rules: dict | None = None) -> list[Finding]:
             fire("JSDELIVR_NON_NPM", f'jsDelivr path "{path}" is outside {prefix}', line)
 
     # ---- structural: runtime fetches to hosts an artifact cannot reach ------
+    # Only code that RUNS can fetch. A URL in a paragraph, or in a text/plain
+    # block quoting a page's source, is documentation; flagging it was the bug.
     ctx = _det(rules, "fetch_context")
     seen: dict[str, int] = {}
-    for m in re.finditer(r"https?://([a-z0-9.-]+)[^\s\"'`<>]*", html, re.I):
-        around = html[max(0, m.start() - 120): m.start() + 40]
-        if ctx.search(around):
-            seen.setdefault(m.group(1).lower(), _line_of(html, m.start()))
+    for _region, _segs in _segments_for(reg, _scope_of(rules, "fetch_context")):
+      for text, base in _segs:
+        for m in re.finditer(r"https?://([a-z0-9.-]+)[^\s\"'`<>]*", text, re.I):
+            # Context is read inside this segment only: text must not borrow
+            # meaning from a line it never touches.
+            around = text[max(0, m.start() - 120): m.start() + 40]
+            if ctx.search(around):
+                seen.setdefault(m.group(1).lower(), _line_of(html, base + m.start()))
     for host, line in seen.items():
         fire("RUNTIME_FETCH_BLOCKED", f"the page fetches from {host} at view time", line)
 
     # ---- structural: a verdict nothing in the page could have produced ------
-    checks = bool(_det(rules, "verification_present").search(html))
-    if _det(rules, "verdict_asserted", 0).search(html) and not checks:
+    # "checks" means code that RUNS verifies something - not a page that
+    # describes verification. That distinction is the whole point of regions.
+    checks = _matches_in(reg, rules, "verification_present")
+    if _matches_in(reg, rules, "verdict_asserted", 0) and not checks:
         fire("UNEARNED_VERDICT")
-    if checks and not _det(rules, "signed_bytes_present").search(html):
+    if checks and not _matches_in(reg, rules, "signed_bytes_present"):
         fire("CHECK_WITHOUT_BYTES")
 
     # ---- structural: publishing an artifact publishes everything in it -----
-    if _det(rules, "jwk_private_scalar").search(html) and _det(rules, "jwk_ed25519").search(html):
+    # Scoped to the whole document ON PURPOSE. Publishing a page publishes every
+    # byte of it, so a key pasted into a paragraph is just as leaked as one in a
+    # script. For a security rule the safe error is firing too often.
+    if _matches_in(reg, rules, "jwk_private_scalar") and _matches_in(reg, rules, "jwk_ed25519"):
         fire("PRIVATE_SCALAR_IN_PAGE")
 
     # ---- structural: what the page is honest about -------------------------
-    if checks and not _det(rules, "scope_stated").search(html):
+    # Negative checks: matching more widely means accusing less, so these read
+    # the whole document. A scope note is honest whether prose or script paints it.
+    if checks and not _matches_in(reg, rules, "scope_stated"):
         fire("SCOPE_NOT_STATED")
-    if checks and not _det(rules, "independent_path").search(html):
+    if checks and not _matches_in(reg, rules, "independent_path"):
         fire("NO_INDEPENDENT_PATH")
 
     # ---- regex rules from the table ----------------------------------------
@@ -219,8 +392,15 @@ def _claims_proof(html: str, rules: dict) -> bool:
     Deliberately wider than "runs a check": a page that defers verification to
     an embed is still making a proof claim, and it is the likeliest to be
     broken. Gating on ``verification_present`` here hid exactly that page.
+
+    But wider is not unbounded. Scoped to markup, script and data regions, so a
+    page that merely WRITES ABOUT proof — a runbook quoting ``<strix-verify>``,
+    a doc naming ``recordCanonicalJson`` — is not dragged onto the lifecycle and
+    then reported as an ungoverned action point it was never going to be.
     """
-    return bool(_det(rules, "proof_claim").search(html))
+    reg = regions(html, rules["script_exec_types"], rules.get("quoted_elements"),
+                  rules.get("script_data_types"))
+    return _matches_in(reg, rules, "proof_claim")
 
 
 #: What the generic lifecycle words mean for a page. The vendored STATE_MEANING
