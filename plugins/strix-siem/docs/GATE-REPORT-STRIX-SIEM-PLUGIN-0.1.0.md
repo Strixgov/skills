@@ -91,28 +91,54 @@ The standing ceiling is unchanged and unraised by this plugin: *locally
 demonstrated SIEM-compatible transport of independently re-verifiable Strix
 signed evidence, plus one bounded real Splunk Cloud trial stack.*
 
-### Gate J — Specialized Crypto Gate · **NOT APPLICABLE to this plugin; INHERITED from the forwarder**
+### Gate J — Specialized Crypto Gate · **INHERITED, now named per assertion**
 
-This plugin performs no cryptography. The brief's adversarial list maps onto
-the forwarder's existing suite, by file and subject:
+This plugin performs no cryptography. Gate J is inherited from the forwarder's
+suite — but the mapping below is now to specific **assertions**, not filenames,
+and **no adversarial case is unowned**.
 
-| Case | Where it lives |
+| Case | Owning assertions in `@strixgov/siem-forwarder` |
 |---|---|
-| destination substitution | `recipient-authorization.test.mjs` (15) |
-| recipient revocation | `recipient-revocation.test.mjs` (1) |
-| certificate mismatch | `pinning.test.mjs` (5) |
-| tampering | `evidence.test.mjs` (18) |
-| delivery failure / retry | `transport.test.mjs` (12), `encrypted-outbox.test.mjs` (2) |
-| incomplete receiver readback | `expected-set-manifest.test.mjs` (2), `p2-projection-health.test.mjs` (6) |
-| end-to-end CLI | `e2e-cli.test.mjs` (10) |
+| destination substitution | `recipient-authorization`: *different destination fails closed* · *signed exact body and TLS certificate binding authorizes* · *altered outbound bytes refuse* · *unsigned connection identity refuses* · *legacy policy cannot authorize connection-bound export* |
+| recipient revocation | `recipient-revocation`: *signed revocation list blocks an otherwise valid recipient policy* |
+| tenant mismatch | `e2e-cli`: *missing tenant scope refuses outbound export before artifact creation* · *wrong signed tenant refuses before sending or writing local export* · `recipient-authorization`: *wrong tenant fails closed* · `p2-projection-health`: *health alerts on cross-tenant or undeclared event* · `proof-monitor-offline`: *wrong tenant or capability cannot be reported as verified* |
+| certificate mismatch | `pinning` (5) incl. *a different pin is refused, never retried, and nothing is sent* · `e2e-cli`: *signed wrong TLS certificate fingerprint refuses before receiver observes application bytes* |
+| tampering | `evidence`: *editing the signed bytes is detected* · *editing a display field inside the SIEM is detected even though the signature still holds* · *widening the claim ceiling inside the SIEM is detected even with a valid signature* · `e2e-cli`: *a stored copy altered inside the SIEM is reported as MISMATCH* · `reader-capture-verifier`: *refuses 6 semantic mutations* |
+| **replay / duplicate** | `encrypted-outbox`: *…refuses duplicates* · `recipient-authorization`: *duplicate evidence ids fail closed* · `expected-set-manifest`: *tamper, wrong tenant, duplicate and expiry refuse* · `p2-projection-health`: *health never silently accepts duplicate event observations* |
+| **missing credentials** | `transport`: *an absent credential refuses before anything is sent, on both dialects* · *the missing-credential guard runs before every other transport check* — **added 2026-12-15**, see below |
+| delivery failure / retry | `transport`: *wrong token is REJECTED and not retried* · *503 then success: bounded retry delivers on attempt 3* · *retries are capped* · *a timeout is UNKNOWN, not FAILED* · *connection refused is FAILED* |
+| incomplete receiver readback | `e2e-cli`: *an event the SIEM never stored is NOT_FOUND, not a pass* · `expected-set-manifest`: *signed declared expected set verifies but does not claim complete issuance* · `p2-projection-health`: *observed set is not source completeness* |
 
-**This mapping is by file name and subject. It is not an audited line-by-line
-correspondence**, and two of the brief's cases — replay/duplicate suppression
-and missing-credential handling — have no file that obviously owns them. Gate J
-is therefore **inherited, not independently re-established here**, and C5 (the
-independent security review) remains the gate that would settle it.
+#### Two corrections to the previous version of this section
 
----
+**Replay/duplicate suppression was never uncovered.** The earlier claim came
+from a grep using `replay\|duplicate` under `grep -E`, where `\|` is a literal
+pipe rather than alternation — a false zero. A companion `revok` pattern could
+never have matched `revocation`, which has no `k`. Both cases were covered all
+along; the audit instrument was broken, not the suite. This is the same
+wrong-unit class the earlier filename-level mapping already illustrated once.
+
+**Missing credentials was a real gap, and is now closed.** `postHec`'s first
+statement refuses an absent token before the headers are built, and nothing
+exercised it — one reorder from an unauthenticated POST reaching a customer's
+SIEM. Two assertions now cover it, mutation-checked so they discriminate:
+deleting the guard fails both, *moving* it below the header build fails only
+the ordering test, and weakening it to `undefined`-only fails only the
+nothing-sent test. The load-bearing assertion is that the receiver observed
+**zero requests** — a refusal that still touches the destination has already
+failed. Suite 105 → 107.
+
+#### What is still inherited, and what still settles it
+
+The assertions above live in the forwarder and were written by the same party
+that wrote the code. **Gate J is not closed by this**, and no amount of
+self-authored testing closes it. **C5 — the independent security review —
+remains the gate that settles it.** What changed is that the inheritance now
+names assertions instead of filenames, and no case is unowned.
+
+The forwarder's `siem-forwarder.yml` carries **no paths filter** — its own
+comment cites the CI-GUARANTEE-1 failure class — so every assertion above is a
+standing CI guarantee rather than a local pass.
 
 ## Standing refusals
 
