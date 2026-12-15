@@ -28,7 +28,25 @@ publish — whether a page's proof will actually verify where it lands.
 /strix-proof-room --manifest room.json           # print HTML to stdout
 /strix-proof-room room.json --bundle-dir ./b     # offline: read bundles from disk
 /strix-artifact page.html                        # will this page's proof survive publishing?
+/strix-govern-artifact page.html --out fixed.html   # scan, diagnose, apply, evidence — one pass
 ```
+
+## One sentence
+
+> *Scan this artifact, diagnose its governance gaps, apply the appropriate Strix
+> controls and provide independently verifiable evidence.*
+
+`/strix-govern-artifact` answers exactly that. It scans, names the gaps, applies
+the one control a page can carry — **the page carries its own proof** — re-scans,
+and runs a browser tamper cycle for evidence.
+
+The control is applied *surgically*. The remote verification script and the
+`<strix-verify>` elements are replaced; every other byte of your page is left
+alone. It is not a re-render, and it will not turn your page into our template.
+
+Where there is no gap it says so and changes nothing. Where a gap cannot be
+closed mechanically it names the gap and stops — it will never hand-edit a page
+to make its own report look better. Every report ends with an `UNCHECKED` line.
 
 ## Use — CLI
 
@@ -40,6 +58,8 @@ node bin/strix-proof-room <manifest.json> --bundle-dir ./bundles   # no network
 node bin/strix-proof-room <manifest.json> --no-bundles             # links only
 node bin/strix-proof-room --example --out room.html
 node scripts/artifact_scan.mjs page.html [--json]                  # read-only diagnosis
+node scripts/govern_artifact.mjs page.html --out fixed.html        # the full pass
+node scripts/upgrade_page.mjs page.html --out fixed.html           # apply the control only
 ```
 
 Exit codes: `0` rendered · `1` invalid/unreadable manifest · `2` usage error.
