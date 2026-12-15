@@ -63,13 +63,42 @@ read_artifact(slug) -> write the HTML to ./artifacts/<slug>.html
 Keep the slug and the `version` you were served. You need that version to
 republish safely.
 
-**b. Diagnose.**
+**b. Govern it — one pass.** This is the normal route, and it is what the
+customer sentence asks for: *scan this artifact, diagnose its governance gaps,
+apply the appropriate Strix controls and provide independently verifiable
+evidence.*
 ```bash
 # strix-proof-room
+node "$PROOF_ROOM/scripts/govern_artifact.mjs" ./artifacts/<slug>.html \
+     --out ./artifacts/<slug>.governed.html
+```
+It scans, names the gaps, applies the one control a page can carry — **the page
+carries its own proof** — re-scans, and runs a browser tamper cycle for
+evidence. Exit `0` nothing to do or done · `1` a gap remains · `3` evidence
+unavailable.
+
+The control is **surgical**: the remote verification script and the
+`<strix-verify>` elements are replaced, and every other byte of the page is left
+alone. Add `--dry-run` to diagnose and change nothing.
+
+Read the `outcome`, and report it as it comes:
+
+| outcome | what it means |
+|---|---|
+| `not_a_proof_page` | the page makes no proof claim. Nothing to govern. Not governed, not counted |
+| `governed_and_evidenced` | the gap is closed and a browser run proved it: untouched verified, altered failed |
+| `governed_not_evidenced` | the gap is closed, but the browser leg did not run. Say which |
+| `gap_remains` | a gap it will not close mechanically. The page is untouched. **Do not hand-fix it to clear the finding** |
+| `control_failed` | the control could not be applied. Report the reason |
+| `dry_run` | diagnosis only |
+
+**b2. Diagnose alone,** when you want the findings without touching anything:
+```bash
 node "$PROOF_ROOM/scripts/artifact_scan.mjs" ./artifacts/<slug>.html
 ```
 Exit `0` nothing blocking · `1` blocking finding · `2` unreadable.
-Read-only: it never edits, publishes or fetches.
+Read-only: it never edits, publishes or fetches. It can also answer *this page
+makes no proof claim* — an answer, not a clean bill of health.
 
 **c. Roll up** (a directory of read-down artifacts behaves like a repo):
 ```bash
@@ -77,24 +106,31 @@ Read-only: it never edits, publishes or fetches.
 python3 "$PERSONAL/scripts/strix_status.py" --root ./artifacts
 ```
 
-**d. Fix.** Match the remedy to the finding — do not improvise:
+**d. Fix what the one-pass command left open.** Only reach here for a
+`gap_remains`. Match the remedy to the finding — do not improvise:
 
 | finding | what to do |
 |---|---|
-| `SCRIPT_HOST_BLOCKED`, `RUNTIME_FETCH_BLOCKED` | re-render with `/strix-proof-room`, which inlines the signed bytes and verifies with WebCrypto, no network at view time |
+| `SCRIPT_HOST_BLOCKED`, `RUNTIME_FETCH_BLOCKED` | `govern_artifact.mjs` already closes these, in place. If one survives, report it; do **not** re-render the page (§5) |
 | `NODE_BUILTIN_IMPORT` | `@strixgov/verifier` is Node-only; in a browser call `crypto.subtle.verify` directly |
 | `UNEARNED_VERDICT` | run the check in the page, **or** delete the verdict and say what was not checked |
 | `CHECK_WITHOUT_BYTES` | inline the bytes the check runs over |
 | `SCOPE_NOT_STATED`, `NO_INDEPENDENT_PATH` | add the limit of the claim, and the canonical URL + `npx` command |
 | `SECRET_IN_PAGE`, `PRIVATE_SCALAR_IN_PAGE` | **stop — see §5** |
 
-**e. Prove the fix, in a browser.**
+**e. Prove the fix, in a browser.** The one-pass command already does this and
+reports it on the `EVIDENCE` line. Run it separately when you fixed something by
+hand, or when you want the signal recorded against the lifecycle:
 ```bash
 # strix-personal
 python3 "$PERSONAL/scripts/strix_test_page.py" --root ./artifacts ./artifacts/<slug>.html
 ```
 Exit `0` recorded · `1` tamper was **accepted** (a real finding) · `3` not
 testable · `4` no browser.
+
+Evidence is the page, not the report. The report is this tool's assertion;
+anyone can open the page, alter a byte, and watch the verdict flip without
+trusting us. Say it that way round.
 
 **f. Republish** — only after the user approves this artifact (§4):
 ```
@@ -138,6 +174,15 @@ These are not judgement calls.
    report, a commit, or a tool call. Removing it from the page does not un-expose it.
 6. **Never treat a clean scan as proof.** It means nothing on the page will
    silently fail. Whether the records verify is answered by opening the page.
+7. **Never re-render someone's page to govern it.** `/strix-proof-room` builds a
+   proof room *from a manifest*. Pointed at a customer's artifact it does not fix
+   that artifact — it replaces it, and their layout, copy and branding are gone,
+   in the name of governance. Use it to build a **new** room from evidence you
+   were given. To govern a page that already exists, use
+   `govern_artifact.mjs`, which edits in place and touches nothing else.
+8. **Never hand-edit a page to clear a finding the tools refused to close.** A
+   `gap_remains` is the honest answer. Making the report look better by editing
+   around the check is the one failure this whole instruction exists to prevent.
 
 ---
 
@@ -180,11 +225,17 @@ For each artifact, give exactly this and no more:
 ```
 <title> (<slug>)   mine|shared
   scan      N blocking, N advisory | not a proof page
-  action    re-rendered | fixed <FINDING> | no change needed | refused: <reason>
+  outcome   governed_and_evidenced | governed_not_evidenced | gap_remains
+            | control_failed | not_a_proof_page | dry_run
+  action    control applied in place | fixed <FINDING> | no change needed
+            | refused: <reason>
   tamper    clean=<state> altered=<state> | not run: <reason>
   published <new version> | not published: awaiting approval
   unchecked <what you could not establish>
 ```
+
+`outcome` is copied from the tool, not decided by you. If you did the work by
+hand, say so on the `action` line rather than borrowing an outcome word.
 
 The `unchecked` line is not optional. If there is nothing, write `nothing`.
 An artifact you could not assess is reported as unassessed — never as clean.
