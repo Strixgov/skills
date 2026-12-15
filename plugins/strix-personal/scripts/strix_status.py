@@ -15,8 +15,10 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent / "_vendor"))
+sys.path.insert(0, str(Path(__file__).resolve().parent / "_artifact"))
 
 import action_scanner  # noqa: E402  (vendored)
+import claim_scanner  # noqa: E402  (artifact pages)
 import signals  # noqa: E402  (vendored)
 from lifecycle import (  # noqa: E402  (vendored)
     _PROGRESSION,
@@ -30,6 +32,7 @@ def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(description="Lifecycle status for the repository.")
     p.add_argument("--root", default=".", help="Repository root (default: cwd).")
     p.add_argument("--include-ai", action="store_true", help="Include AI surfaces.")
+    p.add_argument("--no-pages", action="store_true", help="Skip published pages (.html).")
     p.add_argument("--json", action="store_true", help="Emit JSON.")
     p.add_argument(
         "--no-signals",
@@ -40,6 +43,8 @@ def main(argv: list[str] | None = None) -> int:
 
     root = Path(args.root).resolve()
     candidates = action_scanner.scan(root, include_ai=args.include_ai)
+    if not args.no_pages:
+        candidates.extend(claim_scanner.scan(root))
     report = ScanReport.from_candidates(candidates)
 
     # Replay recorded runtime signals. This is the ONLY way a state past
@@ -57,6 +62,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.json:
         print(json.dumps({
             "schema": "strix_personal.status/v1",
+            **({"kind_legend": claim_scanner.KIND_LEGEND} if claim_scanner.has_claims(candidates) else {}),
             "total": report.total,
             "coverage": report.coverage(),
             "governed": report.governed_count(),
@@ -82,6 +88,13 @@ def main(argv: list[str] | None = None) -> int:
     print("\U0001f512 Strix Personal — lifecycle status")
     print(report.headline())
     print("")
+    if claim_scanner.has_claims(candidates):
+        n = sum(1 for c in candidates if c.kind == claim_scanner.KIND)
+        print(f"  {n} of these are published pages, not call sites. For a page:")
+        print(f"    wrappable  {claim_scanner.KIND_LEGEND['states']['wrappable']}")
+        print(f"    wrapped    {claim_scanner.KIND_LEGEND['states']['wrapped']}")
+        print("    Detail and remedies: /strix-artifact <page.html>")
+        print("")
     ordered = [*_PROGRESSION, ActionState.SUPPRESSED]
     width = max((len(s.value) for s in ordered), default=10)
     for s in ordered:

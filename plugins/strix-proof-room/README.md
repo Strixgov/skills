@@ -85,3 +85,20 @@ in the public `Strixgov/strix` mirror** (both checked 2026-12-15), so
 `lib/drop-adapter.mjs` in this plugin is the public copy. It carries the MIT
 licence of this repository; read the file itself rather than looking for a
 package to install.
+
+## How it joins the lifecycle
+
+`/strix-artifact` is the detail view. The rollup lives in **strix-personal**:
+`/strix-scan` and `/strix-status` now place published pages on the same
+`DETECTED → … → VERIFIED` lifecycle as call sites, because a page is an action
+point too — it makes a claim to a reader, and the ungoverned form is a claim
+with no check that can run where it lands.
+
+A page sits at `wrappable` while its check cannot run, and at `wrapped` once it
+carries one. The static ceiling is `wrapped`, as everywhere else: reaching
+`tested` needs a recorded tamper run in which the page's own check *rejected*
+altered bytes.
+
+Both scanners execute one shared rule table, `rules/artifact-claim-rules.json`.
+strix-personal vendors a copy; `tests/test_rules_parity.mjs` fails the build if
+the copies drift or if the Node and Python implementations disagree on a page.

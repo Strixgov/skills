@@ -52,3 +52,18 @@ verified governance at a glance.
 - The signal journal is unsigned local measurement. `VERIFIED` means a signed
   record was produced and its id recorded here; the record itself is what a
   third party verifies (`npx @strixgov/verifier@latest <evidenceId>`).
+
+## Published pages
+
+The lifecycle also covers **published pages** — an HTML page that presents proof
+to a reader. A page is an action point because it makes a claim; it has no call
+site and no `governed_action()` wrap, so the rollup prints a short legend saying
+what `wrappable` and `wrapped` mean for a page whenever any are present.
+
+- `wrappable` — the page claims proof that cannot be checked where it lands
+  (a blocked script, a blocked fetch, or a verdict with no check behind it).
+- `wrapped` — the page carries a check that can actually run in its host, over
+  bytes that travel with it. **Not** a statement that any signature is valid.
+
+For the per-finding detail and the remedy, run `/strix-artifact <page.html>`
+(the `strix-proof-room` plugin). Pass `--no-pages` to scan call sites only.
