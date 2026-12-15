@@ -1,0 +1,52 @@
+name: tests
+
+# Until this existed, the repository's guarantees depended on someone
+# remembering to run them. Three places in the source said the parity test
+# "fails the build"; there was no build.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      # The page tamper run needs a real browser: the fact it records is that
+      # the PAGE's own check rejected altered bytes. Verifying the signature
+      # another way would be a different claim. Without a browser that suite
+      # skips, and a permanently skipped suite is one that does not exist.
+      - name: Install Chromium for Playwright
+        run: |
+          npm install --no-save playwright@1.49.0
+          npx playwright install --with-deps chromium
+
+      - name: Run all plugin test suites
+        run: ./scripts/test.sh
+
+      # Belt and braces: test.sh already checks this, but a drifted rule table
+      # means the Node and Python scanners disagree on what "unsound" means,
+      # and that is worth its own red line in the log.
+      - name: Rule table is in step
+        if: always()
+        run: ./scripts/sync-rules.sh --check

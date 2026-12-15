@@ -1,6 +1,6 @@
 {
   "name": "strix-personal",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Execution control for the agents you use every day. Scan your code for consequential actions, wrap the risky ones with Strix governance, test the integration, and produce receipts you can independently verify with `npx @strixgov/verifier`.",
   "author": {
     "name": "Strix Labs",

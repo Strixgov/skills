@@ -16,12 +16,14 @@ WRAPPED exactly as it is everywhere else. TESTED still requires a runtime signal
 — for a page, a tamper run that the check actually rejected.
 
 The rule table is shared with strix-proof-room's Node scanner so the two cannot
-drift on what "unsound" means; ``tests/test_rules_parity.py`` fails the build if
+drift on what "unsound" means; strix-proof-room's ``tests/test_rules_parity.mjs``
+fails the build (.github/workflows/tests.yml) if
 the vendored copy diverges.
 """
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 from dataclasses import dataclass
@@ -135,6 +137,33 @@ def scan_page(html: str, rules: dict | None = None) -> list[Finding]:
     return out
 
 
+def executable_digest(html: str) -> str:
+    """Digest of everything on the page that can run or be verified.
+
+    This is what makes a page's runtime signal expire. ``site_binding`` hashes
+    a candidate's ``snippet``; for a call site that is the source line, so
+    editing the call invalidates any claim made about it. A page needs the same
+    property, and a canned phrase cannot provide it — a tamper signal would
+    outlive the very bytes it was recorded against.
+
+    So the snippet carries this instead: every inline <script> body and every
+    script ``src``, concatenated. Change the signed bytes, the check, or where
+    a script comes from and the signal expires. Change the prose or the CSS and
+    it does not, because neither can alter what the check does.
+    """
+    parts: list[str] = []
+    for m in re.finditer(r"<script\b([^>]*)>(.*?)</script\s*>", html, re.I | re.S):
+        attrs, body = m.group(1), m.group(2)
+        src = re.search(r"""\bsrc\s*=\s*["']([^"']+)["']""", attrs, re.I)
+        if src:
+            parts.append("src:" + src.group(1))
+        parts.append(body.strip())
+    # A page with no script at all still gets a stable, content-derived digest.
+    if not parts:
+        parts.append("no-script")
+    return hashlib.sha256("\n".join(parts).encode("utf-8")).hexdigest()
+
+
 def _is_page(p: Path) -> bool:
     if p.suffix.lower() not in _PAGE_EXTS:
         return False
@@ -169,8 +198,10 @@ def scan(root: Path, rules: dict | None = None) -> list:
         candidates.append(Candidate(
             file=str(p.relative_to(root)),
             line=first.line if first else 1,
+            # The digest is what expires a runtime signal when the page's
+            # executable surface changes. See executable_digest().
             snippet=(", ".join(f.code for f in blocking) if blocking
-                     else "page carries a check that can run here"),
+                     else f"page check @ {executable_digest(html)[:16]}"),
             kind=KIND,
             category=CATEGORY,
             capability_id=CAPABILITY_ID,
@@ -213,7 +244,8 @@ KIND_LEGEND = {
         ),
         "tested": (
             "a tamper run was recorded in which the page's own check REJECTED altered "
-            "bytes (recorded by /strix-test)"
+            "bytes, in a browser, offline (recorded by scripts/strix_test_page.py via "
+            "/strix-test). Expires when the page's executable surface changes"
         ),
     },
     "boundary": (

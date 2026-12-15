@@ -70,3 +70,39 @@ governance behave before trusting it in production.
 - Never run a real-money or production mutation to "complete the test." Use
   staging / test credentials, or stop and tell the user.
 - Report what actually happened. If a step was skipped, say it was skipped.
+
+## Published pages
+
+A page reaches `wrapped` from a static scan — it carries a check that *can*
+run. `tested` needs a fact no scan can produce: that the page's own check
+**rejected** altered bytes. Run the cycle:
+
+```bash
+python3 "${CLAUDE_PLUGIN_ROOT}/scripts/strix_test_page.py" --root . <page.html>
+```
+
+It opens the page in a real browser twice, offline: untouched (must verify) and
+with one byte of the signed payload altered (must fail). A signal is written
+only when both legs hold and the source file is byte-identical afterwards.
+
+Present the result as-is. Do **not** re-run it a different way if it refuses:
+
+- `tamper_accepted` — the page reported verified over altered bytes. Its check
+  does not reject tampering. This is the finding; it is not a tooling problem.
+- `clean_page_did_not_verify` — the page does not verify untouched, so a
+  rejection proves nothing.
+- `no_inlined_bundles` — render it with `/strix-proof-room` first.
+- `no_browser` / `no_node` — the check could not be run. **Do not** substitute a
+  signature check in Node or Python and record the signal anyway: that
+  establishes the bytes and signature are consistent, which is a different
+  claim from the one this signal makes.
+
+Pass `--no-record` to run the cycle without writing a signal.
+
+The signal expires when the page's executable surface changes — any inline
+script or script `src`, which includes the inlined signed bytes. Editing prose
+or CSS does not expire it. `/strix-status` reports an expired signal rather
+than dropping it quietly.
+
+**What `tested` means for a page:** its check rejects tampering. It does not
+mean the action any record describes was executed.
