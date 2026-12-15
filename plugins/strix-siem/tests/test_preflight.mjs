@@ -14,7 +14,7 @@ const check = (ok, msg, detail) => {
 const run = (args, cwd) => {
   try {
     return { code: 0, out: execFileSync(process.execPath, [SCRIPT, ...args],
-      { cwd, encoding: 'utf8', timeout: 300000 }) };
+      { cwd, encoding: 'utf8', timeout: 300000, stdio: ['ignore', 'pipe', 'pipe'] }) };
   } catch (e) { return { code: e.status, out: (e.stdout || '') + (e.stderr || '') }; }
 };
 
@@ -129,6 +129,36 @@ console.log('strix-siem preflight tests\n');
   check(bare.configuration['tenant scope'][0].name === 'STRIX_SIEM_EXPECTED_TENANT',
     'configuration variables are reported by name');
   rmSync(d, { recursive: true, force: true });
+}
+
+// 7. CDR-1: the missing-dependency message must be truthful and actionable.
+//    "not found" alone sends a reader hunting for something that is not on npm
+//    and not in the public mirror. These assert the three facts and the route.
+{
+  const empty = mkdtempSync(join(tmpdir(), 'empty-'));
+  const text = run(['--forwarder', join(empty, 'nope')], empty);
+  const json = run(['--forwarder', join(empty, 'nope'), '--json'], empty);
+  const j = JSON.parse(json.out);
+
+  check(/not on npm/i.test(text.out) && /public\s+\S*\s*mirror/i.test(text.out),
+    'the refusal says the package is on neither npm nor the public mirror');
+  check(/hello@strixgov\.com/.test(text.out),
+    'the refusal names an authorized provisioning route');
+  check(/design-partner\s+preview/i.test(text.out),
+    'the refusal states the audience rather than implying general availability');
+  check(/Nothing here provisions credentials|downloads restricted code/i.test(text.out),
+    'the refusal states what it will NOT do on the user\'s behalf');
+  check(!/npm install @strixgov\/siem-forwarder/.test(text.out),
+    'the refusal never suggests an install command that cannot work');
+  check(j.dependency && j.dependency.onNpm === false && j.dependency.inPublicMirror === false
+    && j.dependency.bundled === false,
+    'the machine-readable branch carries the same three facts',
+    JSON.stringify(j.dependency));
+  check(j.dependency.obtainBy && /hello@strixgov\.com/.test(j.dependency.obtainBy),
+    'the machine-readable branch carries the provisioning route');
+  check(text.code === 4 && json.code === 4,
+    'both branches still exit 4 — a disclosure is not a success');
+  rmSync(empty, { recursive: true, force: true });
 }
 
 console.log(`\n${failures ? `${failures} failed` : 'all held'}`);
