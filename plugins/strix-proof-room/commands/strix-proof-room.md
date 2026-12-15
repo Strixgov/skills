@@ -1,14 +1,22 @@
 ---
-description: Render a Strix Proof Room manifest into a self-verifying HTML page (live <strix-verify> embeds).
-argument-hint: <manifest.json> [--out room.html] | --example
+description: Render a Strix Proof Room manifest into a page that verifies itself in the reader's browser (signed bytes inlined, no network at view time).
+argument-hint: <manifest.json> [--out room.html] [--bundle-dir ./b] | --example
 ---
 
 # /strix-proof-room
 
 Render a Strix **Proof Room** manifest to a standalone HTML page through the
-bundled MIT DROP adapter. The page embeds one live `<strix-verify>` per evidence
-record — each re-derives its own verdict in the browser. The adapter renders
-proof; it never decides a verdict. No Strix account, SDK, or API key.
+bundled MIT DROP adapter. Each evidence record travels inside the page as the
+exact signed bytes, its signature and the **public** key, and the reader's own
+browser runs the Ed25519 check with WebCrypto. The page makes **no network call
+to verify**, so it still works inside a published artifact, a CSP'd intranet
+page, or an offline mirror — where a third-party script would be blocked with no
+error shown. The adapter renders proof; it never decides a verdict. No Strix
+account, SDK, or API key.
+
+Bundles are fetched from the canonical host the manifest already declares. On a
+machine with no network, pre-fetch them and pass `--bundle-dir`, or render links
+and commands only with `--no-bundles`.
 
 ## What to do
 

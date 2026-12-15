@@ -1,10 +1,17 @@
 # Strix Proof Room — Claude Code plugin
 
-Render a Strix **Proof Room** manifest into a self-verifying HTML page, right
-from your Claude Code session. Each evidence record becomes a live
-`<strix-verify>` embed that re-derives its own verdict in the browser — the
-renderer shows proof, it never decides a verdict. No Strix account, SDK, or API
-key.
+Render a Strix **Proof Room** manifest into a page that verifies itself in the
+reader's browser, right from your Claude Code session. Each evidence record
+travels inside the page as the exact signed bytes, its signature and the
+**public** key; the browser runs the Ed25519 check with WebCrypto. The rendered
+page makes **no network call to verify** — so it keeps working inside a
+published Claude artifact, a CSP'd intranet page, or an offline mirror, where a
+third-party verification script is blocked *silently*, with no error on the
+page. The renderer shows proof; it never decides a verdict. No Strix account,
+SDK, or API key.
+
+It also ships `/strix-artifact`, a read-only scan that tells you — before you
+publish — whether a page's proof will actually verify where it lands.
 
 ## Install
 
@@ -19,6 +26,8 @@ key.
 /strix-proof-room --example                      # render the bundled minimal example
 /strix-proof-room room.json --out room.html      # render your own manifest to a file
 /strix-proof-room --manifest room.json           # print HTML to stdout
+/strix-proof-room room.json --bundle-dir ./b     # offline: read bundles from disk
+/strix-artifact page.html                        # will this page's proof survive publishing?
 ```
 
 ## Use — CLI
@@ -27,7 +36,10 @@ The same renderer is a plain Node script (zero dependencies):
 
 ```
 node bin/strix-proof-room <manifest.json> [--out room.html] [--title "..."]
+node bin/strix-proof-room <manifest.json> --bundle-dir ./bundles   # no network
+node bin/strix-proof-room <manifest.json> --no-bundles             # links only
 node bin/strix-proof-room --example --out room.html
+node scripts/artifact_scan.mjs page.html [--json]                  # read-only diagnosis
 ```
 
 Exit codes: `0` rendered · `1` invalid/unreadable manifest · `2` usage error.
