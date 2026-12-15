@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-plugin-manifest.json",
+  "name": "strix-siem",
+  "displayName": "Strix SIEM",
+  "version": "0.1.0",
+  "description": "Drive the Strix SIEM forwarder from Claude — inspect release gates, preview signed evidence as SIEM events, and reconcile what a receiver actually indexed. Ships no transport, schema, signer or verifier; it calls the @strixgov/siem-forwarder installation you already have, and refuses to forward while a legal gate or the owner hold is open.",
+  "author": {
+    "name": "Strix",
+    "email": "hello@strixgov.com",
+    "url": "https://www.strixgov.com"
+  },
+  "homepage": "https://www.strixgov.com",
+  "repository": "https://github.com/Strixgov/skills",
+  "license": "MIT",
+  "keywords": [
+    "strix",
+    "governance",
+    "siem",
+    "splunk",
+    "crowdstrike",
+    "evidence",
+    "verification",
+    "audit"
+  ]
+}

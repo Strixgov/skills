@@ -68,6 +68,22 @@
         "verification"
       ],
       "license": "MIT"
+    },
+    {
+      "name": "strix-siem",
+      "source": "./plugins/strix-siem",
+      "version": "0.1.0",
+      "category": "security",
+      "description": "Drive the Strix SIEM forwarder from Claude: /strix-siem:siem-preflight reports open release gates and what is permitted, :siem-select shows what is in a record before it travels, :siem-dryrun previews signed evidence as SIEM events without contacting a destination, :siem-reconcile reads back what a receiver actually indexed. Ships no transport, schema, signer or verifier — it calls your @strixgov/siem-forwarder installation, and refuses to forward while a legal gate or the owner hold is open.",
+      "tags": [
+        "governance",
+        "siem",
+        "splunk",
+        "crowdstrike",
+        "evidence",
+        "audit"
+      ],
+      "license": "MIT"
     }
   ]
 }
