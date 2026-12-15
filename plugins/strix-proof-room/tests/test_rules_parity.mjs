@@ -23,9 +23,14 @@ let pass = 0, fail = 0;
 const ok = (c, m) => { if (c) pass++; else { fail++; console.error("FAIL: " + m); } };
 const sha = (p) => createHash("sha256").update(readFileSync(p)).digest("hex");
 
+// strix-personal may simply not be installed beside this plugin — a standalone
+// install of strix-proof-room is a supported configuration, not a failure. Exit
+// 3 (the repo runner's SKIP) so it is reported as "did not run" rather than
+// passing silently or failing a user who installed one plugin.
 if (!existsSync(VENDORED)) {
-  console.error("FAIL: strix-personal has no vendored copy of the rule table");
-  process.exit(1);
+  console.log("SKIP: strix-personal is not installed beside this plugin, so the " +
+              "two scanners could not be compared. 0 passed, 0 failed.");
+  process.exit(3);
 }
 ok(sha(CANON) === sha(VENDORED),
    `vendored rule table drifted from the canonical one.\n  Fix: cp ${CANON} ${VENDORED}`);
