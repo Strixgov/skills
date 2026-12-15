@@ -92,10 +92,19 @@ const flattenGates = (g) => {
     }
   };
   push('common', g.common);
-  if (g.channels && typeof g.channels === 'object') {
-    for (const [name, list] of Object.entries(g.channels)) {
-      push(name, Array.isArray(list) ? list : (list && list.gates));
-    }
+  /* `channels` is an ARRAY of channel objects, each carrying its gates under
+     `items`. The first version of this looked for `.gates` on an OBJECT, so it
+     matched nothing and silently dropped every channel gate — 24 of the 38 in
+     the file, 18 of them NOT_MET — while /siem-gates promised "the full gate
+     table". A shape mismatch that drops rows reports a smaller, more
+     flattering picture and looks identical to a file with no channels.
+     Found by independent audit 2026-12-15. */
+  const channels = Array.isArray(g.channels) ? g.channels
+    : (g.channels && typeof g.channels === 'object'
+        ? Object.entries(g.channels).map(([channel, v]) => ({ channel, ...(Array.isArray(v) ? { items: v } : v) }))
+        : []);
+  for (const c of channels) {
+    push(c.channel || c.name || c.id || 'channel', c.items || c.gates);
   }
   return rows;
 };
@@ -234,7 +243,14 @@ const permitted = {
     : !destinationResolvable
       ? 'REFUSED_UNCONFIGURED: recipient authorization needs a resolvable destination (SPLUNK_HEC_URL or CROWDSTRIKE_HEC_URL)'
       : (ownerHold || licenceOpen) ? 'REFUSED' : 'GATED_BY_OPERATOR',
-  localRehearsal: true,
+  /* The same defect dryRunWritingArtifacts had, left in a sibling: the
+     rehearsal exits 4 without STRIX_SIEM_EXPECTED_TENANT, so reporting it as
+     flatly available promised something that refuses. Fixing one instance of a
+     class and presenting it as a class-level insight is what happened the
+     first time; this is the rest of the class. Found by independent audit. */
+  localRehearsal: tenantScoped
+    ? true
+    : 'REFUSED_UNCONFIGURED: set STRIX_SIEM_EXPECTED_TENANT to the records\' signed tenant',
   reverifyLocalFile: true,
   forwardToRealDestination: !ownerHold && !licenceOpen ? 'GATED_BY_OPERATOR' : 'REFUSED',
   redistributeTheForwarder: licenceOpen ? 'REFUSED' : 'GATED_BY_OPERATOR',

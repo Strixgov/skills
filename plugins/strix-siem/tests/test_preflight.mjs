@@ -161,5 +161,68 @@ console.log('strix-siem preflight tests\n');
   rmSync(empty, { recursive: true, force: true });
 }
 
+// 8. The refusals must be DERIVED, not keyed on the ids that happen to be
+//    open today. Independent audit replaced both derivations with
+//    `g.id === 'C7'` / `g.id === 'C14'` — pure hardcoding — and the whole
+//    suite still printed "all held", because every fixture reused the real
+//    ids. A fixture that cannot tell derivation from hardcoding is the
+//    vacuous-pass class this suite exists to catch.
+{
+  const d = fake({ common: [
+    // deliberately NOT C7: a legal gate under an unrelated id
+    { id: 'Z9', category: 'legal', status: 'NOT_MET', requirement: 'Trademark clearance for the listing name' },
+    { id: 'C1', category: 'evidence', status: 'MET', requirement: 'round trip' }] });
+  const j = JSON.parse(run(['--forwarder', d, '--json', '--no-tests'], process.cwd()).out);
+  check(j.permitted.redistributeTheForwarder === 'REFUSED',
+    'a legal gate under an unfamiliar id still refuses redistribution (derivation, not an id list)',
+    JSON.stringify(j.permitted));
+  rmSync(d, { recursive: true, force: true });
+}
+{
+  const d = fake({ common: [
+    // deliberately NOT C14: the owner-hold wording under an unrelated id
+    { id: 'Q1', category: 'process', status: 'NOT_MET', requirement: 'Clause 1 main hold released by the owner' },
+    { id: 'C1', category: 'evidence', status: 'MET', requirement: 'round trip' }] });
+  const j = JSON.parse(run(['--forwarder', d, '--json', '--no-tests'], process.cwd()).out);
+  check(j.permitted.forwardToRealDestination === 'REFUSED',
+    'an owner hold under an unfamiliar id still refuses forwarding (derivation, not an id list)',
+    JSON.stringify(j.permitted));
+  rmSync(d, { recursive: true, force: true });
+}
+
+// 9. Channel gates must be reported. They were silently dropped: `channels` is
+//    an array of objects carrying `items`, and the flattener looked for
+//    `.gates` on an object, so /siem-gates promised the full table and showed
+//    14 of 38 — a smaller, more flattering picture.
+{
+  const d = fake({
+    common: [{ id: 'C1', category: 'evidence', status: 'MET', requirement: 'round trip' }],
+    channels: [{ channel: 'Somewhere', items: [
+      { id: 'S1', status: 'NOT_MET', requirement: 'channel requirement one' },
+      { id: 'S2', status: 'MET', requirement: 'channel requirement two' }] }],
+  });
+  const j = JSON.parse(run(['--forwarder', d, '--json', '--no-tests'], process.cwd()).out);
+  check(j.gates.total === 3, 'channel gates are counted, not dropped', `total=${j.gates.total}`);
+  check(j.gates.rows.some((r) => r.scope === 'Somewhere' && r.id === 'S1'),
+    'a channel gate keeps its channel as its scope');
+  check(j.gates.openIds.includes('S1'), 'an open channel gate is reported open');
+  rmSync(d, { recursive: true, force: true });
+}
+
+// 10. localRehearsal is gated on configuration, like its sibling.
+{
+  const d = fake({ common: [] });
+  const base = { ...process.env }; delete base.STRIX_SIEM_EXPECTED_TENANT;
+  const bare = JSON.parse(execFileSync(process.execPath, [SCRIPT, '--forwarder', d, '--json', '--no-tests'],
+    { encoding: 'utf8', env: base }));
+  check(String(bare.permitted.localRehearsal).startsWith('REFUSED_UNCONFIGURED'),
+    'the rehearsal is not reported available without the signed tenant',
+    String(bare.permitted.localRehearsal));
+  const set = JSON.parse(execFileSync(process.execPath, [SCRIPT, '--forwarder', d, '--json', '--no-tests'],
+    { encoding: 'utf8', env: { ...base, STRIX_SIEM_EXPECTED_TENANT: 'academy prod' } }));
+  check(set.permitted.localRehearsal === true, 'with the tenant set it is available');
+  rmSync(d, { recursive: true, force: true });
+}
+
 console.log(`\n${failures ? `${failures} failed` : 'all held'}`);
 process.exit(failures ? 1 : 0);

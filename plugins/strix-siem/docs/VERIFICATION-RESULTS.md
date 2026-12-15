@@ -97,7 +97,7 @@ script's own source.
 | PRs #2561 #2572 #2575 #2593 #2620 | `gh api` per PR | **all real, all merged** |
 | merge SHA `f14e7da…` | `gh api` | **real** — the merge commit for #2620 |
 | Splunk Cloud round trip, 3 records | the retained specimen manifest | **true**, trial stack, operator-run |
-| 89/89 tests | the suite today | **now 105/105** — 89 was the 2026-10-12 figure |
+| 89/89 tests | the suite today | **105/105** at `8108f54a` — 89 was the 2026-10-12 figure. Superseded later the same day: `main` now runs **113** |
 | repo `Tarshann/strix-platform` | GitHub | **moved to `Strixgov/strix-platform`** 2026-12-08; the redirect resolves |
 
 The brief's own stated blocker — that it could not inspect the current

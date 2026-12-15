@@ -83,6 +83,13 @@ node tests/test_commands.mjs     # command files against the real script and CLI
 Run them separately. They are standalone scripts, so `node --test` would report
 two files and hide the assertion count.
 
+`test_commands.mjs` needs a real `@strixgov/siem-forwarder` installation —
+it checks the command files against the actual script and CLI. Without one it
+**exits 3** (skipped), not 0: a skip that exits 0 is indistinguishable from a
+pass to anything reading an exit code. Point at a checkout with
+`STRIX_SIEM_FORWARDER_HOME`, or set `STRIX_SIEM_ALLOW_SKIP=1` if your caller
+should treat a skip as success. Exit 1 still means a real failure.
+
 ## Documents
 
 `docs/` — capability inventory, reuse matrix, ADR-001, packaging and licensing,

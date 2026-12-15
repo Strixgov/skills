@@ -16,7 +16,7 @@ plugin reuses and what it adds.
 | Release gates | forwarder `distribution/release-gates.json` | **reads** — derives refusals from it |
 | Discovery of the install | — | **adds** `siem_preflight.mjs` |
 | Refusal derivation | — | **adds** — maps open gates to permitted actions |
-| Operator-facing commands | — | **adds** six command files and one skill |
+| Operator-facing commands | — | **adds** **seven** command files and one skill |
 
 Lines of transport, schema, signing or verification code in this plugin: **zero.**
 `tests/test_commands.mjs` holds that boundary by asserting every forwarder

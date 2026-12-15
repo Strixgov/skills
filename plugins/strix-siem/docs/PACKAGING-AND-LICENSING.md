@@ -17,7 +17,7 @@ Nothing in this plugin changes that, copies it, or depends on it being changed.
 | `@strixgov/siem-forwarder` | UNLICENSED, private | **No** — unchanged, untouched |
 | `strix-siem` plugin (this) | MIT | Yes, once reviewed |
 
-The plugin contains: one discovery script, six command files, one skill, two
+The plugin contains: one discovery script, seven command files, one skill, two
 test files, and documentation. It contains no forwarder source. The reuse
 matrix records zero lines of transport, schema, signing or verification code.
 
@@ -26,7 +26,7 @@ matrix records zero lines of transport, schema, signing or verification code.
 | Surface | State | How it was checked |
 |---|---|---|
 | npm, `@strixgov/siem-forwarder` | **absent** | registry returns 404 / `Not found` |
-| public `Strixgov/strix` mirror | **absent** | `raw.githubusercontent.com/.../packages/strixgov-siem-forwarder/package.json` → 404, while `strixgov-verifier`, `tool-gateway` and `strixgov-mcp-proxy` return 200 at the identical path shape; the mirror README lists 23 packages and mentions SIEM zero times |
+| public `Strixgov/strix` mirror | **absent** | `raw.githubusercontent.com/.../packages/strixgov-siem-forwarder/package.json` → 404, while `strixgov-verifier`, `tool-gateway` and `strixgov-mcp-proxy` return 200 at the identical path shape; the mirror README links 22 package paths and mentions SIEM zero times |
 | this plugin | **not bundled** | zero lines of forwarder source; see the reuse matrix |
 
 The three 200s are the control that makes the 404 a finding rather than an
