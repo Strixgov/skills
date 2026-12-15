@@ -16,7 +16,8 @@ WRAPPED exactly as it is everywhere else. TESTED still requires a runtime signal
 — for a page, a tamper run that the check actually rejected.
 
 The rule table is shared with strix-proof-room's Node scanner so the two cannot
-drift on what "unsound" means; ``tests/test_rules_parity.py`` fails the build if
+drift on what "unsound" means; strix-proof-room's ``tests/test_rules_parity.mjs``
+fails the build (.github/workflows/tests.yml) if
 the vendored copy diverges.
 """
 
