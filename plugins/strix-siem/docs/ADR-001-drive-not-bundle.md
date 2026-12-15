@@ -5,7 +5,7 @@
 ## Context
 
 A SIEM forwarder for Strix signed evidence already exists:
-`@strixgov/siem-forwarder`, in the platform monorepo, 105/105 tests green, with
+`@strixgov/siem-forwarder`, in the platform monorepo, 105/105 tests green at the revision read (113 on `main` as at 2026-12-15), with
 one real Splunk Cloud round trip retained as a specimen. The task was to expose
 it through the Claude plugin ecosystem.
 

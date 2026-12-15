@@ -2,9 +2,13 @@
 
 What `@strixgov/siem-forwarder` already does, read from the package at
 `packages/strixgov-siem-forwarder` in `Strixgov/strix-platform`
-(HEAD `8108f54a`, read 2026-12-15). Roughly 4,277 lines across `src/`, plus a
-CLI, two distribution trees, a proof monitor, an outside-reader kit, and
-16 test files.
+(HEAD `8108f54a`, read 2026-12-15). **1,030 lines in `src/`** (12 modules),
+plus a CLI, two distribution trees, a proof monitor, an outside-reader kit,
+and **17** test files — about 4,900 lines of `.mjs` in the package as a whole.
+
+> *Corrected 2026-12-15 after independent audit. This read "roughly 4,277 lines
+> across `src/`", which overstated `src/` about fourfold by counting the whole
+> package — including every item the same sentence lists as "plus".*
 
 | Area | Module | What it does |
 |---|---|---|
@@ -22,8 +26,14 @@ CLI, two distribution trees, a proof monitor, an outside-reader kit, and
 | CLI | `bin/strix-siem-forward.mjs` | `forward`, `reverify`, `verify-delivery` |
 
 **Test state, read by running the package's own declared test command:
-105 tests, 105 pass, 0 fail.** The pasted brief said 89/89; that was the
-figure on 2026-10-12 and the suite has grown since.
+105 tests, 105 pass, 0 fail**, as at the 2026-12-15 read of `8108f54a`.
+The pasted brief said 89/89; that was the figure on 2026-10-12 and the suite
+has grown since.
+
+> *Superseded the same day: this work added tests to the package itself, and
+> the forwarder's `main` now runs **113**. Any figure in these documents is the
+> count at the stated revision, not a standing figure — check it against the
+> revision you hold.*
 
 ## What is demonstrated, and how far
 

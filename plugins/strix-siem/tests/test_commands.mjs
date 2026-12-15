@@ -26,7 +26,18 @@ if (!FWD) {
   console.log('  These tests check the command files against the real script and the');
   console.log('  real forwarder CLI, so without one they verify NOTHING. Point at a');
   console.log('  checkout with STRIX_SIEM_FORWARDER_HOME to run them.\n');
-  process.exit(0);
+  /* Exit 3, not 0. A skip that exits 0 is indistinguishable from a pass to
+     every caller that reads an exit code — CI, a release script, a person
+     running `&& echo ok`. This suite's whole purpose is catching claims that
+     nothing stands behind, so it does not make one itself. Set
+     STRIX_SIEM_ALLOW_SKIP=1 to opt into exit 0 where a skip is expected. */
+  if (process.env.STRIX_SIEM_ALLOW_SKIP === '1') {
+    console.log('  STRIX_SIEM_ALLOW_SKIP=1 — exiting 0 at the caller\'s request.\n');
+    process.exit(0);
+  }
+  console.log('  Exiting 3 (skipped, not passed). Set STRIX_SIEM_ALLOW_SKIP=1');
+  console.log('  if your caller should treat a skip as success.\n');
+  process.exit(3);
 }
 let failures = 0;
 const check = (ok, msg, d) => { console.log(`  ${ok ? 'PASS' : 'FAIL'}  ${msg}`);

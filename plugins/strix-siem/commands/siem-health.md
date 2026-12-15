@@ -14,6 +14,12 @@ A readback artifact comes from `/siem-reconcile` run with `--out`. Without one,
 health can only report that the collector accepted the bytes — which is the
 answer it will give, and it is not a pass.
 
+> **Requires a forwarder that implements `health` and a `verify-delivery` that
+> honours `--out`.** Both landed together; an older installation will refuse the
+> subcommand (and an older `verify-delivery` silently writes nothing, leaving
+> you with no readback to hand back here). `/siem-preflight` prints the
+> installation's version — check it before relying on this command.
+
 Report the four states separately. They are different facts with different
 remedies, and averaging them is the thing this command exists to prevent:
 
@@ -35,6 +41,14 @@ nothing else, and **not** evidence that anything executed — the artifact
 carries `sourceIssuanceComplete: false`, `consequenceObserved: false` and
 `executionCovenantComplete: false`, and you should say so when quoting it.
 
-A tenant cannot be supplied. It is derived from the signed events, and the
-command refuses if the reports disagree. If you are tempted to reach for a
-`--tenant` flag, there isn't one, by design.
+A tenant cannot be supplied. It is read from the `tenantId` the reports carry,
+and the command refuses if the reports disagree. If you are tempted to reach for
+a `--tenant` flag, there isn't one, by design.
+
+**But read that precisely.** `health` is an offline reader of files you hand it.
+It loads no JWKS and checks no signature of its own, so the tenant it prints is
+the tenant *those files assert* — it is not an attested fact, and someone who
+can edit the report can change it. Signature verification happens on the forward
+and reverify paths, against the record itself. The guarantee here is narrower:
+the reports you supplied agree with each other. Do not quote a health report's
+tenant as proof of origin.

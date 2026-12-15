@@ -56,7 +56,7 @@ a HEC token or pin a certificate.
 
 | Condition | Behaviour |
 |---|---|
-| forwarder absent | exit 4, names the two ways to point at one, prints no path |
+| forwarder absent | exit 4, names the two ways to point at one, prints the 12 paths it searched (no path is *inferred* or guessed at, but the search list is shown — the earlier wording "prints no path" was wrong, corrected 2026-12-15) |
 | gates file absent | gates report empty; refusals stay in force, not relaxed |
 | forwarder tests fail | reported as the forwarder's own result, never translated |
 | credentials unset | reported as unset by name; no provisioning is offered |
