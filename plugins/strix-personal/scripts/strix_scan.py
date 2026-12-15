@@ -18,8 +18,10 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent / "_vendor"))
+sys.path.insert(0, str(Path(__file__).resolve().parent / "_artifact"))
 
 import action_scanner  # noqa: E402  (vendored)
+import claim_scanner  # noqa: E402  (artifact pages)
 from lifecycle import (  # noqa: E402  (vendored)
     CONFIDENCE_MEANING,
     FAST_PATH_COMMAND,
@@ -52,6 +54,11 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--include-ai", action="store_true", help="Also surface AI call sites.")
     p.add_argument("--only-ai", action="store_true", help="Only AI surfaces.")
     p.add_argument("--include-deps", action="store_true", help="Scan dependency manifests too.")
+    p.add_argument(
+        "--no-pages",
+        action="store_true",
+        help="Skip published pages (.html) that make a proof claim.",
+    )
     p.add_argument("--limit", type=int, default=50, help="Max candidates (default 50).")
     p.add_argument("--json", action="store_true", help="Emit JSON instead of the human report.")
     p.add_argument(
@@ -74,11 +81,16 @@ def main(argv: list[str] | None = None) -> int:
         include_ai=args.include_ai or args.only_ai,
         include_deps=args.include_deps,
     )
+    # A published page is an action point too: it makes a claim to a reader, and
+    # the ungoverned form is a claim with no check that can run where it lands.
+    if not args.no_pages and not args.only_ai:
+        candidates.extend(claim_scanner.scan(root))
     report = ScanReport.from_candidates(candidates)
 
     if args.json:
         payload = {
             "schema": "strix_personal.scan_report/v1",
+            **({"kind_legend": claim_scanner.KIND_LEGEND} if claim_scanner.has_claims(candidates) else {}),
             "headline": report.headline(),
             "total": report.total,
             "coverage": report.coverage(),
