@@ -13,7 +13,7 @@
       "source": "./plugins/strix-personal",
       "version": "0.2.4",
       "category": "security",
-      "description": "Execution control for the agents you use every day. Scan a repository for consequential actions (payments, deletes, sends, migrations, AI tool use), wrap the risky ones with Strix governance, test that the wrap governs, and check your status: /strix-personal:strix-scan, :strix-plan, :strix-apply, :strix-test, :strix-status, and :strix-wire. Receipts verify independently with npx @strixgov/verifier. The plugin renders proof; it never determines it.",
+      "description": "Execution control for the agents you use every day. Scan a repository for consequential actions (payments, deletes, sends, migrations, AI tool use), wrap the risky ones with Strix governance, test that the wrap governs, and check your status: /strix-personal:strix-scan, :strix-plan, :strix-apply, :strix-test, :strix-status, and :strix-wire. Receipts verify independently with npx @strixgov/verifier. The plugin renders proof; it never determines it. Requires Node.js 18+ and python3.",
       "tags": [
         "governance",
         "execution-control",
@@ -30,7 +30,7 @@
       },
       "version": "0.2.12",
       "category": "security",
-      "description": "Run a Strix Governance Review (SGRF v1) on a system (/strix-governance:runtime-governance-review), a PR (/strix-governance:govern-pr), or a release (/strix-governance:release-readiness) — and wire a first governed, recorded action (/strix-governance:strix-wire). Self-host governed AI egress — a de-identifying proxy for OpenAI/Anthropic calls plus a local Claude Code prompt hook (/strix-governance:govern-ai-egress). Plugin skills are namespaced /strix-governance:<skill>. The three review lenses are advisory and run anywhere; strix-wire needs no account — Sandbox Mode auto-provisions a short-lived credential and Offline Mode makes no network calls.",
+      "description": "Run a Strix Governance Review (SGRF v1) on a system (/strix-governance:runtime-governance-review), a PR (/strix-governance:govern-pr), or a release (/strix-governance:release-readiness) — and wire a first governed, recorded action (/strix-governance:strix-wire). Self-host governed AI egress — a de-identifying proxy for OpenAI/Anthropic calls plus a local Claude Code prompt hook (/strix-governance:govern-ai-egress). Plugin skills are namespaced /strix-governance:<skill>. The three review lenses are advisory and run anywhere; strix-wire needs no account — Sandbox Mode auto-provisions a short-lived credential and Offline Mode makes no network calls. Requires Node.js 18+ and python3.",
       "tags": [
         "governance",
         "sgrf",
@@ -44,7 +44,7 @@
       "source": "./plugins/strix-verifier",
       "version": "1.25.0",
       "category": "security",
-      "description": "Independently verify Strix governance artifacts — signed evidence, approvals, quorums, agent-swarm runs, tool-gateway receipts, and CT proofs. Run the namespaced skill /strix-verifier:strix-verify or the strix_verify MCP tool; Ed25519 + JWKS, offline-capable, no Strix account. The verdict is reproducible locally or fully offline.",
+      "description": "Independently verify Strix governance artifacts — signed evidence, approvals, quorums, agent-swarm runs, tool-gateway receipts, and CT proofs. Run the namespaced skill /strix-verifier:strix-verify or the strix_verify MCP tool; Ed25519 + JWKS, offline-capable, no Strix account. The verdict is reproducible locally or fully offline. Requires Node.js 18+.",
       "tags": [
         "governance",
         "verification",
@@ -60,7 +60,7 @@
       "source": "./plugins/strix-proof-room",
       "version": "0.1.0",
       "category": "security",
-      "description": "Render a Strix Proof Room manifest into a self-verifying HTML page — live <strix-verify> embeds per record, claim binding (PROVEN/ROADMAP) enforced, no Strix account required.",
+      "description": "Render a Strix Proof Room manifest into a self-verifying HTML page — live <strix-verify> embeds per record, claim binding (PROVEN/ROADMAP) enforced, no Strix account required. Requires Node.js 18+.",
       "tags": [
         "governance",
         "proof-fabric",
@@ -74,7 +74,7 @@
       "source": "./plugins/strix-siem",
       "version": "0.1.0",
       "category": "security",
-      "description": "OPERATOR AND AUTHORIZED DESIGN-PARTNER PREVIEW. Drives a separately provisioned @strixgov/siem-forwarder: /strix-siem:siem-preflight reports open release gates and what is permitted, :siem-select shows what is in a record before it travels, :siem-dryrun previews signed evidence as SIEM events without contacting a destination, :siem-reconcile reads back what a receiver actually indexed. The forwarder is NOT bundled in this plugin, is NOT published on npm, and is NOT in the public Strixgov/strix mirror — without an authorized installation every command refuses and tells you how to ask for one. Ships no transport, schema, signer or verifier, and refuses to forward while a legal gate or the owner hold is open.",
+      "description": "OPERATOR AND AUTHORIZED DESIGN-PARTNER PREVIEW. Drives a separately provisioned @strixgov/siem-forwarder: /strix-siem:siem-preflight reports open release gates and what is permitted, :siem-select shows what is in a record before it travels, :siem-dryrun previews signed evidence as SIEM events without contacting a destination, :siem-reconcile reads back what a receiver actually indexed. The forwarder is NOT bundled in this plugin, is NOT published on npm, and is NOT in the public Strixgov/strix mirror — without an authorized installation every command refuses and tells you how to ask for one. Ships no transport, schema, signer or verifier, and refuses to forward while a legal gate or the owner hold is open. Requires Node.js 18+ and an authorized forwarder installation.",
       "tags": [
         "governance",
         "siem",
