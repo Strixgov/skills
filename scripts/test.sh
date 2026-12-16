@@ -41,6 +41,7 @@ run "personal / scan-coverage"     plugins/strix-personal   python3 tests/test_s
 run "siem / preflight"             plugins/strix-siem       node tests/test_preflight.mjs
 run "siem / commands"              plugins/strix-siem       node tests/test_commands.mjs
 run "verifier / plugin-integration" plugins/strix-verifier  node tests/plugin-integration.test.mjs
+run "release / versions"           .                        node scripts/test_release_versions.mjs
 
 echo "------------------------------------------------------------------------"
 echo "Rule-table drift"

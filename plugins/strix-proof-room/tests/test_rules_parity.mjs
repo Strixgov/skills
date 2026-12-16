@@ -29,7 +29,7 @@ const sha = (p) => createHash("sha256").update(readFileSync(p)).digest("hex");
 // passing silently or failing a user who installed one plugin.
 if (!existsSync(VENDORED)) {
   console.log("SKIP: strix-personal is not installed beside this plugin, so the " +
-              "two scanners could not be compared. 0 passed, 0 failed.");
+              "two scanners could not be compared. This suite did NOT run (0 passed, 0 failed).");
   process.exit(3);
 }
 ok(sha(CANON) === sha(VENDORED),
