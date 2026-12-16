@@ -47,6 +47,15 @@ This command reads the page and reports what will break before you publish it.
    scanner. The page may claim less; it may not claim the same thing with less
    behind it.
 
+## Reading the JSON
+
+With `--json`, read the fields as separate facts. `claims_proof` says the page
+presents proof. `check_present` says a check is in its code, which the scanner
+reads but does not run. `governed` is true only when all of that holds and nothing
+blocks: a page that makes no claim is not governed, and a claim with no check is
+blocked with `NO_CHECK_PRESENT`. Verdict words count only in uppercase, so a line
+such as "Deadlines not fully verified" is not a claim.
+
 ## What this does not tell you
 
 It does not execute the page, fetch anything, or verify a single signature. A

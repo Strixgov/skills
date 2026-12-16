@@ -49,11 +49,18 @@ step because the previous one looked fine.
 
 | outcome | what happened | what to say |
 |---|---|---|
-| `not_a_proof_page` | the page makes no proof claim | there is nothing to govern here — say so and stop |
-| `governed_and_evidenced` | control applied (or already present) **and** the tamper run passed | the artifact is governed; the evidence is the page itself |
-| `governed_not_evidenced` | the page carries a runnable check, but the tamper run did not pass or did not run | say which, and that it is not evidenced |
-| `gap_remains` | a blocking gap this tool will not close mechanically | report the gap and its remedy; do **not** hand-edit the page to clear it |
+| `not_a_proof_page` | the page makes **no proof claim**: no cryptographic identifier (a signature check, `recordCanonicalJson`, `<strix-verify>`, `/api/public/proof/`) and no uppercase verdict band (`VERIFIED`, `SIGNATURE VALID`, `PROOF VERIFIED`) standing as a prose assertion. Lowercase wording such as "Deadlines not fully verified" and a title-case "Verified" tile are not claims. No control is applied and no check is claimed. Not governed, not counted in coverage | there is nothing to govern here — say so and stop. Do not say the page is governed or that a check exists |
+| `governed_and_evidenced` | the page makes a claim, carries a check, has no blocking finding, **and** the tamper run passed | the artifact is governed; the evidence is the page itself |
+| `governed_not_evidenced` | the page makes a claim and carries a runnable check with no blocking finding, but the tamper run did not pass or did not run | say which, and that it is not evidenced |
+| `gap_remains` | a blocking gap this tool will not close mechanically. Includes `NO_CHECK_PRESENT`: the page presents proof but carries no check that runs in the reader's browser | report the gap and its remedy; do **not** hand-edit the page to clear it. `NO_CHECK_PRESENT` is not closed by this tool, because the control only upgrades a page that already embeds a verdict |
 | `control_failed` | evidence could not be fetched or validated | nothing was written; report why |
+
+**Two fields, two meanings.** In the scan JSON (`/strix-artifact --json`),
+`governed` is true only when a page makes a claim, carries a check that runs in
+the page, and has no blocking finding. `check_present` is true only when that
+check is in the page's executable code. The scanner reads the text and runs nothing, so presence is what
+it can say. Whether the check rejects altered bytes is the tamper run's question,
+reported on the `EVIDENCE` line.
 
 ## The control, precisely
 

@@ -397,6 +397,13 @@ def scan_page(html: str, rules: dict | None = None) -> list[Finding]:
             # A redacting rule must never put the matched value in its own report.
             fire(r["code"], line=_line_of(html, m.start()))
 
+    # ---- a claim with nothing that checks it (rule table v5) -----------------
+    # A page that presents proof but carries no check that runs in the reader's
+    # browser is not WRAPPED. Raised only when nothing else already blocks, so one
+    # absence never produces two findings.
+    if _claims_in(reg, rules) and not checks and not any(f.severity == "blocking" for f in out):
+        fire("NO_CHECK_PRESENT")
+
     return out
 
 
@@ -456,6 +463,10 @@ def scan(root: Path, rules: dict | None = None) -> list:
             continue
         found = scan_page(html, rules)
         blocking = [f for f in found if f.severity == "blocking"]
+        # WRAPPED = a claim, a check that runs in the page, and nothing blocking.
+        # A claim with no check always raises NO_CHECK_PRESENT (blocking), and no
+        # candidate exists for a page that makes no claim, so "not blocking" here
+        # means exactly that. Rule table v5.
         governed = not blocking
         first = blocking[0] if blocking else (found[0] if found else None)
         candidates.append(Candidate(
@@ -476,6 +487,18 @@ def scan(root: Path, rules: dict | None = None) -> list:
     return candidates
 
 
+def _claims_in(reg: dict, rules: dict) -> bool:
+    """Does a page present proof to a reader, by its identifiers or its verdict?
+
+    Identifiers (proof_claim) match case-insensitively; verdict words do not. A
+    verdict counts only as an uppercase prose assertion (verdict_asserted, the
+    same detector UNEARNED_VERDICT uses), so ordinary wording containing
+    "verified" is not a claim. Rule table v5.
+    """
+    return (_matches_in(reg, rules, "proof_claim") is not None
+            or _matches_in(reg, rules, "verdict_asserted", 0) is not None)
+
+
 def _claims_proof(html: str, rules: dict) -> bool:
     """True if the page presents proof to a reader at all.
 
@@ -490,7 +513,7 @@ def _claims_proof(html: str, rules: dict) -> bool:
     """
     reg = regions(html, rules["script_exec_types"], rules.get("quoted_elements"),
                   rules.get("script_data_types"), rules.get("run_inline_tags"))
-    return _matches_in(reg, rules, "proof_claim") is not None
+    return _claims_in(reg, rules)
 
 
 #: What the generic lifecycle words mean for a page. The vendored STATE_MEANING

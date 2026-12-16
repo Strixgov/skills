@@ -22,6 +22,17 @@
  *   artifact_scan.mjs <page.html> [--json]
  *
  * Exit: 0 no blocking finding · 1 blocking finding · 2 usage/read error.
+ *
+ * JSON (--json), schema strix.artifact_scan/v1. The fields mean different things,
+ * and only one of them says whether a page is governed:
+ *   claims_proof  the page presents proof to a reader (an identifier, or an uppercase
+ *                 verdict band). A page that only writes about proof is false here.
+ *   check_present a check is in the page's executable code. The scanner reads the text
+ *                 and runs nothing; it does not say the check passes.
+ *   governed      WRAPPED: claims_proof AND check_present AND no blocking finding. A page
+ *                 that makes no claim is never governed, and neither is a claim with no
+ *                 check (that page carries NO_CHECK_PRESENT, which is blocking).
+ *   blocking      the count of blocking findings. "No blocking finding" alone is not governance.
  */
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -203,6 +214,11 @@ export function findings(html) {
     if (new RegExp(r.pattern).test(html)) fire(r.code);
   }
 
+  // ---- a claim with nothing that checks it (rule table v5) -----------------
+  // Raised only when nothing else already blocks, so one absence never produces
+  // two findings. Mirrors claim_scanner.py's NO_CHECK_PRESENT exactly.
+  if (claimsIn(reg) && !checks && !out.some((f) => f.severity === "blocking")) fire("NO_CHECK_PRESENT");
+
   return out;
 }
 
@@ -219,9 +235,28 @@ export function findings(html) {
  * definition that drifted the moment this one was scoped.
  */
 export function claimsProof(html) {
-  const reg = regions(html, RULES.script_exec_types, RULES.quoted_elements, RULES.script_data_types,
-    RULES.run_inline_tags ?? []);
-  return matchesIn(reg, "proof_claim") !== null;
+  return claimsIn(regions(html, RULES.script_exec_types, RULES.quoted_elements, RULES.script_data_types,
+    RULES.run_inline_tags ?? []));
+}
+
+/**
+ * Does a page present proof by its identifiers or by an uppercase verdict? Rule
+ * table v5: verdict words are case-sensitive and count only as a prose assertion
+ * (verdict_asserted, the detector UNEARNED_VERDICT uses). Before v5 proof_claim
+ * matched "verified" in any case, so ordinary filing wording read as a claim.
+ */
+function claimsIn(reg) {
+  return matchesIn(reg, "proof_claim") !== null || matchesIn(reg, "verdict_asserted", "") !== null;
+}
+
+/**
+ * Does the page carry a check that runs in the reader's browser? This reads the
+ * text and runs nothing. Whether the check rejects altered bytes is the tamper
+ * run's question, answered by strix-personal, not by this scanner.
+ */
+export function checkPresent(html) {
+  return matchesIn(regions(html, RULES.script_exec_types, RULES.quoted_elements, RULES.script_data_types,
+    RULES.run_inline_tags ?? []), "verification_present") !== null;
 }
 
 function report(file, html, asJson) {
@@ -236,7 +271,13 @@ function report(file, html, asJson) {
       // A page making no proof claim is not "governed" — there is nothing here
       // to govern. Reporting it as governed inflates every coverage number.
       claims_proof: claimsProof(html),
-      governed: blocking.length === 0,
+      // Does the page carry a check that runs in the reader's browser? Read from the
+      // text. Nothing is executed, so this is presence, not a run.
+      check_present: checkPresent(html),
+      // WRAPPED: the page makes a claim, carries a check, and nothing blocks it.
+      // A page making no claim is not governed (there is nothing to govern), and
+      // "no blocking finding" alone is not governance.
+      governed: claimsProof(html) && checkPresent(html) && blocking.length === 0,
       findings: results,
     }, null, 2));
   } else {

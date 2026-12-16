@@ -17,6 +17,9 @@ import json
 import sys
 from pathlib import Path
 
+# This directory holds coverage_figures.py. Put it on the path explicitly: under
+# `python3 -I` or PYTHONSAFEPATH the script's own directory is not searched.
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parent / "_vendor"))
 sys.path.insert(0, str(Path(__file__).resolve().parent / "_artifact"))
 

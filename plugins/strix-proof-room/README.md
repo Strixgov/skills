@@ -41,9 +41,11 @@ coverage rather than counted as governed.
 
 Two deliberate exceptions, both one-way. The credential and private-key rules
 read the whole page, because publishing publishes every byte and a key pasted
-into a paragraph is just as leaked. And a visible verdict band still counts as a
-proof claim, so a page asserting `VERIFIED` with nothing behind it stays
-governable instead of being waved through.
+into a paragraph is just as leaked. And a visible uppercase verdict band still
+counts as a proof claim, so a page asserting `VERIFIED` with nothing behind it stays
+governable instead of being waved through. Lowercase wording such as "verified" in
+prose is not a claim, and a claim with no check is blocked (`NO_CHECK_PRESENT`) rather
+than read as governed.
 
 ## One sentence
 
