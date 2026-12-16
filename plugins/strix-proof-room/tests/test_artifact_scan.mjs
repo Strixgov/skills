@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { scopeOf, claimsProof } from "../scripts/artifact_scan.mjs";
+import { scopeOf, claimsProof, findings } from "../scripts/artifact_scan.mjs";
 
 const SCAN = join(dirname(fileURLToPath(import.meta.url)), "..", "scripts", "artifact_scan.mjs");
 const DIR = mkdtempSync(join(tmpdir(), "strix-scan-"));
@@ -132,6 +132,66 @@ ok(codes(scan(`<p>You can fetch it yourself.</p><script>var u="https://example.o
    "a fetch-context word in prose does not reach into a script");
 ok(codes(scan(`<script>var u="https://example.org/x";</script><p>then fetch it</p>`)).length === 0,
    "...nor does one that follows the script");
+
+// ---- lifecycle stage labels are not verdicts (defect: Governance view) -----
+// The Governance view of a Strix status page printed the stage names as
+// labels: a row of chips whose LAST chip reads VERIFIED, a tile reading
+// "Reached VERIFIED", and a heading ending in the same word. None of them
+// states a verification result, and each tripped UNEARNED_VERDICT.
+const CHIP_ROW = (name) => `<tr><td>${name}</td><td><span class="chip">DETECTED</span></td>`
+  + `<td><span class="chip">WRAPPABLE</span></td><td><span class="chip">WRAPPED</span></td>`
+  + `<td><span class="chip">TESTED</span></td><td><span class="chip">ENFORCED</span></td>`
+  + `<td><span class="chip">VERIFIED</span></td></tr>`;
+const GOV_VIEW = `<html><body>
+  <h2>Governance lifecycle: <span>DETECTED</span> → <span>WRAPPABLE</span> → <span>WRAPPED</span>`
+  + ` → <span>TESTED</span> → <span>ENFORCED</span> → <span>VERIFIED</span></h2>
+  <div class="tile"><span>Reached VERIFIED</span><b>0</b></div>
+  <table>${CHIP_ROW("op-1")}${CHIP_ROW("op-2")}${CHIP_ROW("op-3")}</table>
+</body></html>`;
+const govView = scan(GOV_VIEW);
+ok(!codes(govView).includes("UNEARNED_VERDICT"),
+   "a stage-chip row, a 'Reached VERIFIED' tile and a stage heading are not verdicts");
+ok(govView.blocking === 0, "the Governance view is not blocked by its own lifecycle labels");
+
+ok(!codes(scan(`<table>${CHIP_ROW("op-1")}</table>`)).includes("UNEARNED_VERDICT"),
+   "a single stage-chip row is not a verdict");
+ok(!codes(scan(`<h2>Governance lifecycle: <span>DETECTED</span> → <span>WRAPPABLE</span> → `
+  + `<span>WRAPPED</span> → <span>TESTED</span> → <span>ENFORCED</span> → <span>VERIFIED</span></h2>`))
+     .includes("UNEARNED_VERDICT"),
+   "a heading whose stage chips are separate text nodes is not a verdict");
+ok(!codes(scan(`<div class="tile"><span>Reached VERIFIED</span><b>0</b></div>`)).includes("UNEARNED_VERDICT"),
+   "the tile label 'Reached VERIFIED' is a lifecycle label, not a verdict");
+
+// The heading as ONE text node was never the trigger: it is far longer than
+// the standalone limit. Pinned so that a change which starts matching long
+// prose is caught here rather than on a live page.
+ok(!codes(scan(`<h2>Governance lifecycle: DETECTED → WRAPPABLE → WRAPPED → TESTED → ENFORCED → VERIFIED</h2>`))
+     .includes("UNEARNED_VERDICT"),
+   "a long sentence naming VERIFIED is prose about a verdict, as a single text node");
+
+// ...and the genuine verdicts must still fire, with the words they matched.
+const BAND = scan(`<html><body><p>Status: VERIFIED</p></body></html>`);
+ok(codes(BAND).includes("UNEARNED_VERDICT"), "a labelled verdict with no check still fires");
+const bandFinding = findings(`<p>Status: VERIFIED</p>`).find((f) => f.code === "UNEARNED_VERDICT");
+ok(bandFinding && /Status: VERIFIED/.test(bandFinding.detail),
+   "the UNEARNED_VERDICT finding names the text it matched, so a reviewer can see why it fired");
+ok(codes(scan(`<h1>VERIFIED</h1>`)).includes("UNEARNED_VERDICT"),
+   "a bare verdict band with no check still fires");
+ok(codes(scan(`<section><p>Lifecycle: DETECTED, WRAPPED, TESTED, ENFORCED, VERIFIED.</p></section>`
+  + `<p>Result</p><h1>VERIFIED</h1>`)).includes("UNEARNED_VERDICT"),
+   "a lifecycle legend elsewhere on the page does NOT excuse a verdict band that stands apart from it");
+ok(codes(scan(`<p><span>DETECTED</span> <span>WRAPPED</span> <span>TESTED</span></p>`
+  + `<p>Status:</p><h1>VERIFIED</h1>`)).includes("UNEARNED_VERDICT"),
+   "a verdict band is not excused by a stage row when ordinary prose sits between them");
+
+// KNOWN LIMIT, pinned deliberately. A VERIFIED that directly continues a run
+// of three or more lifecycle words reads as a stage label, because a chip and
+// a bare band are the same text node. A page that prints a stage row and then a
+// bare band with nothing between them will not be flagged. The scanner reads
+// text, not intent; this is the residual, stated rather than hidden.
+ok(!codes(scan(`<p><span>DETECTED</span> <span>WRAPPED</span> <span>TESTED</span></p>`
+  + `<h1>VERIFIED</h1>`)).includes("UNEARNED_VERDICT"),
+   "KNOWN LIMIT: a band directly continuing a stage row reads as a stage label");
 
 // A detector with no scope must stop the scan, not quietly match everywhere:
 // reverting to whole-document matching is the exact bug this version removes.

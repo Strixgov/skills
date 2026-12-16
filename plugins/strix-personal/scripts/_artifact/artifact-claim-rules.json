@@ -1,6 +1,6 @@
 {
   "schema": "strix.artifact_claim_rules/v1",
-  "version": 2,
+  "version": 3,
   "comment": [
     "The single source of truth for what makes a published page's proof unsound.",
     "Two scanners execute this table: strix-proof-room/scripts/artifact_scan.mjs (Node)",
@@ -26,7 +26,9 @@
     "  code_sample  text inside <code>, <pre>, <kbd> or <samp>: material the page QUOTES rather than asserts. A page naming <code>VERIFIED</code> in a table of what the word means is not announcing a verdict, and a <code>crypto.subtle.verify</code> in a sentence is not a check.",
     "  prose_standalone  a prose text node that is nothing but the match, or is short enough (prose_standalone_max_chars) that the match is the node's point - a verdict BAND, not a word in a sentence",
     "  document     every region; used for the negative checks, where matching more widely means accusing less",
-    "Segments are matched one at a time, never concatenated, so text cannot borrow context from a neighbour it does not touch."
+    "Segments are matched one at a time, never concatenated, so text cannot borrow context from a neighbour it does not touch.",
+    "",
+    "v3 adds LIFECYCLE STAGE LABELS. A page that shows Strix's own action lifecycle (DETECTED to VERIFIED) prints those words as labels, not verdicts: a row of stage chips whose last chip reads VERIFIED, a tile reading 'Reached VERIFIED', a heading ending in the same word. Those are not verdicts, so an UNEARNED_VERDICT or proof_claim match on them is ignored. A stage label is either (a) a 'Reached' or 'Stage' verb followed by a stage word, as a whole text node, or (b) a stage word that belongs to a run of at least lifecycle_run_min_stages stage words in document order, where the run is broken by any ordinary prose. The rule is LOCAL: a legend elsewhere on the page does not excuse a verdict band that stands apart from it. Limit: a bare verdict band placed directly after a stage row is indistinguishable from a chip, and is read as a stage label; the scanner reads text, not intent."
   ],
   "script_hosts_allowed": [
     "cdnjs.cloudflare.com",
@@ -151,6 +153,19 @@
     "module/javascript"
   ],
   "prose_standalone_max_chars": 40,
+  "lifecycle_stages": [
+    "DETECTED",
+    "WRAPPABLE",
+    "WRAPPED",
+    "TESTED",
+    "ENFORCED",
+    "VERIFIED"
+  ],
+  "lifecycle_stage_verbs": [
+    "Reached",
+    "Stage"
+  ],
+  "lifecycle_run_min_stages": 3,
   "detector_scopes": {
     "verification_present": [
       "script_exec"

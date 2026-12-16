@@ -43,15 +43,72 @@ export function scopeOf(name) {
   return s;
 }
 
+// ---- lifecycle stage labels (rule table v3) --------------------------------
+// The action lifecycle prints its own stage names as labels. A chip row whose
+// last chip reads VERIFIED, a tile reading "Reached VERIFIED", and a heading
+// ending in the same word are not verdicts. See the v3 note in the rule table.
+const STAGE_SET = new Set(RULES.lifecycle_stages ?? []);
+const STAGE_VERB_LABEL = new RegExp(
+  `^(?:${(RULES.lifecycle_stage_verbs ?? []).join("|")})\\s+(?:${[...STAGE_SET].join("|")})$`,
+);
+const STAGE_RUN_MIN = RULES.lifecycle_run_min_stages ?? 3;
+// Separators between chips: arrows, bullets, pipes, slashes, dashes, commas, whitespace.
+const STAGE_SEPARATORS = /->|[\s→›·|/—–,-]+/;
+const clip = (s, n = 80) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
+
+/** The words of a text node, with separators removed. Empty for separator-only text. */
+function stageTokens(text) {
+  return text.split(STAGE_SEPARATORS).filter(Boolean);
+}
+
 /**
- * Does this detector match anywhere it is ALLOWED to match?
+ * The prose segments that are lifecycle stage labels rather than verdicts.
+ *
+ * A run is consecutive prose segments in document order that contain only stage
+ * words and separators. Ordinary prose breaks a run. A run of at least
+ * lifecycle_run_min_stages stage words marks every segment in it that carries
+ * the word VERIFIED. The rule is local: a legend elsewhere on the page does not
+ * reach a verdict band that stands apart from it.
+ *
+ * @returns {Set<object>} the segment objects (identity) that are stage labels
+ */
+export function stageLabelSegments(prose) {
+  const labels = new Set();
+  let run = [];
+  let stages = 0;
+  const close = () => {
+    if (stages >= STAGE_RUN_MIN) {
+      for (const s of run) if (stageTokens(s.text).includes("VERIFIED")) labels.add(s);
+    }
+    run = [];
+    stages = 0;
+  };
+  for (const seg of prose) {
+    const toks = stageTokens(seg.text);
+    if (toks.every((t) => STAGE_SET.has(t))) {
+      run.push(seg);
+      stages += toks.length;
+    } else {
+      close();
+    }
+  }
+  close();
+  return labels;
+}
+
+/**
+ * The first text the detector matches in the regions it is ALLOWED to match,
+ * or null. Returning the text, not just a boolean, is what lets a finding say
+ * what it fired on.
  *
  * Segments are tested one at a time. "prose_standalone" additionally requires
  * the match to be the point of the text node rather than a word inside a
  * sentence: either the node is nothing but the match, or it is short enough
  * that it reads as a verdict band and not as prose about one.
+ *
+ * With stageLabels, prose that is a lifecycle stage label is not a match.
  */
-function matchesIn(reg, name, flags = "i") {
+function firstMatchIn(reg, name, flags = "i", { stageLabels = false } = {}) {
   const scope = scopeOf(name);
   const re = det(name, flags);
   // The standalone rule is about PROSE. It must not be applied to markup or
@@ -59,17 +116,25 @@ function matchesIn(reg, name, flags = "i") {
   const standaloneProse = scope.includes("prose_standalone") && !scope.includes("prose");
   const whole = new RegExp(`^(?:${RULES.detectors[name]})$`, flags);
   const limit = RULES.prose_standalone_max_chars ?? 40;
+  const labels = stageLabels ? stageLabelSegments(reg.prose ?? []) : null;
   for (const [region, segs] of segmentsFor(reg, scope)) {
     const strict = standaloneProse && region === "prose";
     for (const seg of segs) {
-      if (!strict) { if (re.test(seg.text)) return true; continue; }
+      if (!strict) { if (re.test(seg.text)) return seg.text.trim(); continue; }
       const t = seg.text.trim();
       if (!t) continue;
-      if (whole.test(t)) return true;
-      if (t.length <= limit && re.test(t)) return true;
+      if (labels?.has(seg)) continue;
+      if (stageLabels && STAGE_VERB_LABEL.test(t)) continue;
+      if (whole.test(t)) return t;
+      if (t.length <= limit && re.test(t)) return t;
     }
   }
-  return false;
+  return null;
+}
+
+/** Does this detector match anywhere it is ALLOWED to match? */
+function matchesIn(reg, name, flags = "i", opts) {
+  return firstMatchIn(reg, name, flags, opts) !== null;
 }
 
 /** Run the shared rule table over a page. Pure: no IO, no network. */
@@ -120,7 +185,12 @@ export function findings(html) {
   // "checks" means code that RUNS verifies something — not a page that
   // describes verification. That distinction is the whole point of regions.
   const checks = matchesIn(reg, "verification_present");
-  if (matchesIn(reg, "verdict_asserted", "") && !checks) fire("UNEARNED_VERDICT");
+  const verdict = firstMatchIn(reg, "verdict_asserted", "", { stageLabels: true });
+  if (verdict !== null && !checks) {
+    // Say what was matched. A rule that names only itself leaves the reviewer
+    // to extract the page text by hand to learn why it fired.
+    fire("UNEARNED_VERDICT", `${byCode.get("UNEARNED_VERDICT").detail}. Matched text: "${clip(verdict)}"`);
+  }
   if (checks && !matchesIn(reg, "signed_bytes_present")) fire("CHECK_WITHOUT_BYTES");
 
   // ---- structural: publishing an artifact publishes everything in it -------
@@ -158,7 +228,10 @@ export function findings(html) {
  * definition that drifted the moment this one was scoped.
  */
 export function claimsProof(html) {
-  return matchesIn(regions(html, RULES.script_exec_types, RULES.quoted_elements, RULES.script_data_types), "proof_claim");
+  // Stage labels are lifecycle positions, not claims: a Governance view that
+  // prints a row of stage chips is not itself a proof page.
+  return matchesIn(regions(html, RULES.script_exec_types, RULES.quoted_elements, RULES.script_data_types),
+    "proof_claim", "i", { stageLabels: true });
 }
 
 function report(file, html, asJson) {

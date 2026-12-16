@@ -66,11 +66,20 @@ const CORPUS = {
   "doc-url.html": `<p>Fetch it from <code>https://www.strixgov.com/api/public/proof/1</code>.</p>`,
   "doc-quoted-embed.html": `<p>Use <code>&lt;strix-verify&gt;</code> with a <code>proof-base</code>.</p>`,
   "handler.html": `<div onclick='fetch("https://example.org/x")'>go</div>`,
+  // Lifecycle stage labels (rule table v3). The Governance view of a status page
+  // prints the stage names; none is a verdict, and neither scanner may say so.
+  "stage-view.html": `<h2>Governance lifecycle: <span>DETECTED</span> → <span>WRAPPABLE</span> → `
+    + `<span>WRAPPED</span> → <span>TESTED</span> → <span>ENFORCED</span> → <span>VERIFIED</span></h2>`
+    + `<div class="tile"><span>Reached VERIFIED</span><b>0</b></div>`
+    + `<table><tr><td><span>DETECTED</span></td><td><span>WRAPPABLE</span></td><td><span>WRAPPED</span></td>`
+    + `<td><span>TESTED</span></td><td><span>ENFORCED</span></td><td><span>VERIFIED</span></td></tr></table>`,
+  // The genuine case the exemption must not swallow: a bare band with no check.
+  "band.html": `<h1>VERIFIED</h1>`,
 };
 
 // Pages that only talk about proof, and the verdict both scanners must reach.
 const DOCUMENTATION = ["doc-prose.html", "doc-raw.html", "doc-token.html",
-                       "doc-url.html", "doc-quoted-embed.html"];
+                       "doc-url.html", "doc-quoted-embed.html", "stage-view.html"];
 for (const [name, html] of Object.entries(CORPUS)) writeFileSync(join(DIR, name), html);
 
 const py = JSON.parse(execFileSync("python3", ["-c", `
@@ -136,6 +145,13 @@ import claim_scanner as c
 print(json.dumps(c._claims_proof(open(${JSON.stringify(join(DIR, "longtag.html"))}).read(), c.load_rules())))
 `], { encoding: "utf8" }));
 ok(pyLong === true, "a long <strix-verify> tag still registers as a proof claim (Python)");
+
+// A bare verdict band with no check is a verdict in BOTH languages. Pinned here
+// because it is the case a stage-label exemption could most easily swallow.
+ok(findings(CORPUS["band.html"]).some((f) => f.code === "UNEARNED_VERDICT"),
+   "a bare verdict band is an UNEARNED_VERDICT in Node");
+ok(py["band.html"].codes.includes("UNEARNED_VERDICT"),
+   "a bare verdict band is an UNEARNED_VERDICT in Python");
 
 // The page this whole change exists to fix must be seen as an action point.
 ok(py["embed.html"].claims === true,

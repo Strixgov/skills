@@ -63,6 +63,10 @@ def _det(rules: dict, name: str, flags: int = re.I) -> re.Pattern:
     return re.compile(rules["detectors"][name], flags)
 
 
+def _clip(s: str, n: int = 80) -> str:
+    return s if len(s) <= n else s[: n - 1] + "…"
+
+
 def _line_of(html: str, index: int) -> int:
     return html.count("\n", 0, index) + 1
 
@@ -194,13 +198,67 @@ def _segments_for(reg: dict, scope: list[str]) -> list[tuple[str, list[tuple[str
     return [(n, reg.get(n, [])) for n in names]
 
 
-def _matches_in(reg: dict, rules: dict, name: str, flags: int = re.I) -> bool:
-    """Does this detector match anywhere it is ALLOWED to match?
+# ---- lifecycle stage labels (rule table v3) --------------------------------
+# Mirrors strix-proof-room/scripts/artifact_scan.mjs exactly. The two must agree
+# on every page; tests/test_rules_parity.mjs compares them.
+_STAGE_SEP = re.compile(r"->|[\s→›·|/—–,-]+")
+
+
+def _stage_tokens(text: str) -> list[str]:
+    return [t for t in _STAGE_SEP.split(text) if t]
+
+
+def _stage_label_indices(prose: list, rules: dict) -> set[int]:
+    """Indices into the prose segment list that are lifecycle stage labels.
+
+    A run is consecutive prose segments containing only stage words and
+    separators; ordinary prose breaks it. A run of at least
+    lifecycle_run_min_stages stage words marks each segment in it that carries
+    the word VERIFIED. Local by construction: a legend elsewhere does not reach
+    a verdict band that stands apart from it.
+    """
+    stages = set(rules.get("lifecycle_stages") or [])
+    need = rules.get("lifecycle_run_min_stages", 3)
+    labels: set[int] = set()
+    run: list[int] = []
+    count = 0
+
+    def close() -> None:
+        nonlocal run, count
+        if count >= need:
+            for i in run:
+                if "VERIFIED" in _stage_tokens(prose[i][0]):
+                    labels.add(i)
+        run, count = [], 0
+
+    for i, (text, _) in enumerate(prose):
+        toks = _stage_tokens(text)
+        if all(t in stages for t in toks):
+            run.append(i)
+            count += len(toks)
+        else:
+            close()
+    close()
+    return labels
+
+
+def _stage_verb_label(rules: dict) -> re.Pattern:
+    verbs = "|".join(rules.get("lifecycle_stage_verbs") or [])
+    stages = "|".join(rules.get("lifecycle_stages") or [])
+    return re.compile(rf"(?:{verbs})\s+(?:{stages})")
+
+
+def _first_match_in(reg: dict, rules: dict, name: str, flags: int = re.I, *,
+                    stage_labels: bool = False) -> str | None:
+    """The first text the detector matches in the regions it may match in, or None.
+
+    Returning the text is what lets a finding say what it fired on.
 
     "prose_standalone" additionally requires the match to be the POINT of the
     text node, not a word inside a sentence: either the node is nothing but the
     match, or it is short enough to read as a verdict band rather than prose
-    about one.
+    about one. With stage_labels, prose that is a lifecycle stage label is not a
+    match.
     """
     scope = _scope_of(rules, name)
     pat = rules["detectors"][name]
@@ -210,19 +268,32 @@ def _matches_in(reg: dict, rules: dict, name: str, flags: int = re.I) -> bool:
     standalone_prose = "prose_standalone" in scope and "prose" not in scope
     whole = re.compile(rf"^(?:{pat})$", flags)
     limit = rules.get("prose_standalone_max_chars", 40)
+    labels = _stage_label_indices(reg.get("prose", []), rules) if stage_labels else set()
+    verb = _stage_verb_label(rules) if stage_labels else None
     for region, segs in _segments_for(reg, scope):
         strict = standalone_prose and region == "prose"
-        for text, _ in segs:
+        for i, (text, _) in enumerate(segs):
             if not strict:
                 if rx.search(text):
-                    return True
+                    return text.strip()
                 continue
             t = text.strip()
             if not t:
                 continue
-            if whole.match(t) or (len(t) <= limit and rx.search(t)):
-                return True
-    return False
+            if i in labels and region == "prose":
+                continue
+            if verb is not None and verb.fullmatch(t):
+                continue
+            if whole.match(t):
+                return t
+            if len(t) <= limit and rx.search(t):
+                return t
+    return None
+
+
+def _matches_in(reg: dict, rules: dict, name: str, flags: int = re.I, *,
+                stage_labels: bool = False) -> bool:
+    return _first_match_in(reg, rules, name, flags, stage_labels=stage_labels) is not None
 
 
 def scan_page(html: str, rules: dict | None = None) -> list[Finding]:
@@ -278,8 +349,10 @@ def scan_page(html: str, rules: dict | None = None) -> list[Finding]:
     # "checks" means code that RUNS verifies something - not a page that
     # describes verification. That distinction is the whole point of regions.
     checks = _matches_in(reg, rules, "verification_present")
-    if _matches_in(reg, rules, "verdict_asserted", 0) and not checks:
-        fire("UNEARNED_VERDICT")
+    verdict = _first_match_in(reg, rules, "verdict_asserted", 0, stage_labels=True)
+    if verdict is not None and not checks:
+        fire("UNEARNED_VERDICT", f'{by_code["UNEARNED_VERDICT"]["detail"]}. '
+                                 f'Matched text: "{_clip(verdict)}"')
     if checks and not _matches_in(reg, rules, "signed_bytes_present"):
         fire("CHECK_WITHOUT_BYTES")
 
@@ -400,7 +473,9 @@ def _claims_proof(html: str, rules: dict) -> bool:
     """
     reg = regions(html, rules["script_exec_types"], rules.get("quoted_elements"),
                   rules.get("script_data_types"))
-    return _matches_in(reg, rules, "proof_claim")
+    # Stage labels are lifecycle positions, not claims: a Governance view that
+    # prints a row of stage chips is not itself a proof page.
+    return _matches_in(reg, rules, "proof_claim", stage_labels=True)
 
 
 #: What the generic lifecycle words mean for a page. The vendored STATE_MEANING
