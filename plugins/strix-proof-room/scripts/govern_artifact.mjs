@@ -29,6 +29,7 @@ import { fileURLToPath } from "node:url";
 import { dirname, join, resolve, basename } from "node:path";
 import { tmpdir } from "node:os";
 import { findings, claimsProof } from "./artifact_scan.mjs";
+import { findEmbeds } from "./upgrade_page.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const UPGRADE = join(HERE, "upgrade_page.mjs");
@@ -74,13 +75,16 @@ if (!claimsProof(html)) {
 }
 
 // ---- 2. APPLY --------------------------------------------------------------
-const hasEmbeds = /<strix-verify\b/i.test(html);
+// Count the embeds the upgrader can ACT ON (those with an evidence id), not the
+// tags. A tag with no evidence id cannot be inlined; sending it to the control
+// only produces a hidden failure.
+const actionableEmbeds = findEmbeds(html).length;
 const blocking = before.filter((f) => f.severity === "blocking");
 let working = src;
 
 if (blocking.length === 0) {
   report.control = { applied: false, reason: "no blocking gap — the page already carries a check that can run here" };
-} else if (!hasEmbeds) {
+} else if (actionableEmbeds === 0) {
   // The gap is real but not one this tool can close without rewriting someone
   // else's page. Name it and stop rather than guess.
   report.control = {
