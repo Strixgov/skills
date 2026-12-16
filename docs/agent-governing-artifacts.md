@@ -209,6 +209,11 @@ State these when they apply rather than working around them.
   saying `VERIFIED`. Lowercase wording such as "Deadlines not fully verified", and
   a title-case "Verified" tile, are not claims. Neither is the word inside a sentence
   about verdicts.
+  A page that lays out the whole action lifecycle (every stage as a chip, or all six in
+  one sentence) is vocabulary, not a claim, so it is not an action point and is not
+  counted. A bare `VERIFIED` band with no such legend is still a claim. Known limit: a
+  full legend plus a bare `VERIFIED` elsewhere cannot be told apart by text, so it is
+  not a claim either.
   Two deliberate exceptions, both one-way: the credential and private-key rules
   read the **whole page**, because publishing publishes every byte and a key
   pasted into a paragraph is just as leaked; and a visible uppercase verdict band

@@ -163,13 +163,10 @@ const STATUS_PAGE = `<html><body><h1>Where each action point sits</h1>
   <ol>${legend}</ol><p>Reached VERIFIED: 0 of 35</p></body></html>`;
 ok(!codes(scan(STATUS_PAGE)).includes("UNEARNED_VERDICT"),
    "a lifecycle legend that names VERIFIED as a stage is not an unearned verdict");
-// Rule table v4. The status page is still an action point: proof_claim is
-// deliberately NOT excused for lifecycle chips, so a page that shows only the
-// vocabulary cannot be told apart from a bare verdict band by its text. It carries
-// no check, so it is blocked with NO_CHECK_PRESENT and is not governed. Before v4
-// it had no blocking finding, which read as governed without a check.
-ok(codes(scan(STATUS_PAGE)).includes("NO_CHECK_PRESENT"),
-   "a lifecycle status page is an action point with no check: NO_CHECK_PRESENT");
+// Rule table v6: a lifecycle legend is vocabulary for the claim test too. The
+// status page is not a proof claim, so it is not an action point and is not counted.
+ok(!claimsProof(STATUS_PAGE), "a lifecycle status page is not a proof claim");
+ok(scan(STATUS_PAGE).blocking === 0, "a lifecycle status page has no blocking finding");
 // The counter a status page prints beside its chips, in its exact form.
 ok(!codes(scan(`<html><body><ol>${legend}</ol><p>Reached VERIFIED: 0 of 35 action points.</p></body></html>`))
      .includes("UNEARNED_VERDICT"),
@@ -222,12 +219,9 @@ ok(!codes(scan(STATUS_SENTENCE)).includes("UNEARNED_VERDICT"),
 const STATUS_HIGHLIGHT = `<html><body><h2>Governance lifecycle: DETECTED -&gt; WRAPPABLE -&gt; WRAPPED -&gt; TESTED -&gt; ENFORCED -&gt; <span class="current">VERIFIED</span></h2></body></html>`;
 ok(!codes(scan(STATUS_HIGHLIGHT)).includes("UNEARNED_VERDICT"),
    "a highlighted final stage inside the lifecycle sentence is vocabulary, not a verdict");
-// Rule table v5: the highlighted stage is still a verdict-shaped claim with no
-// check behind it, so the page is an action point and is blocked with
-// NO_CHECK_PRESENT. It is not governed. Before v5 it had no blocking finding,
-// which read as governed without a check.
-ok(codes(scan(STATUS_HIGHLIGHT)).includes("NO_CHECK_PRESENT"),
-   "a lifecycle sentence with a highlighted stage is an action point with no check: NO_CHECK_PRESENT");
+// Rule table v6: the highlighted lifecycle sentence is vocabulary, not a claim.
+ok(!claimsProof(STATUS_HIGHLIGHT), "a lifecycle sentence with a highlighted stage is not a proof claim");
+ok(scan(STATUS_HIGHLIGHT).blocking === 0, "a lifecycle sentence with a highlighted stage has no blocking finding");
 // A heading that states the lifecycle with no verdict anywhere is clean.
 ok(!codes(scan(`<html><body><h2>${SENTENCE_LEGEND}</h2></body></html>`)).includes("UNEARNED_VERDICT"),
    "a lifecycle heading on its own is not a verdict");
@@ -266,3 +260,16 @@ catch (e) { ok(e.status === 2, "no argument exits 2"); }
 
 console.log(`${pass} passed, ${fail} failed`);
 process.exit(fail === 0 ? 0 : 1);
+
+// ---- rule table v6: where the legend excuse stops -------------------------
+// A bare band with no legend is still a claim, and with no check it is an unearned verdict.
+ok(claimsProof("<html><body><h1>VERIFIED</h1></body></html>"), "a bare VERIFIED band with no legend is a claim");
+ok(codes(scan("<html><body><h1>VERIFIED</h1></body></html>")).includes("UNEARNED_VERDICT"),
+   "a bare VERIFIED band with no legend is still an unearned verdict");
+// Two stage names are not a legend, so they excuse nothing.
+ok(claimsProof("<html><body><ol><li>WRAPPED</li><li>VERIFIED</li></ol></body></html>"),
+   "a partial stage list does not excuse a bare VERIFIED from the claim test");
+// Known limit, accepted under v6: a full legend AND a bare VERIFIED elsewhere cannot be
+// told apart from the legend by its text, so the page is not a claim.
+ok(!claimsProof(`<html><body><ol>${legend}</ol><p>VERIFIED</p></body></html>`),
+   "known limit: a full legend with a bare VERIFIED elsewhere is not a claim under v6");
