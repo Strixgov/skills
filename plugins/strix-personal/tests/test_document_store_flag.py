@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The plugin scan surfaces document-store writes only when asked, and never as governed.
+"""The plugin scan surfaces document-store writes by default, and never as governed.
 
 Run: python3 tests/test_document_store_flag.py   (exit 0 pass, 1 fail)
 """
@@ -47,8 +47,11 @@ with tempfile.TemporaryDirectory() as d:
         encoding="utf-8",
     )
 
+    off = run(root, "--no-document-stores")
+    ok(off["total"] == 0, "--no-document-stores adds nothing")
+
     default = run(root)
-    ok(default["total"] == 0, "default scan does not add document-store candidates")
+    ok(default["total"] == 2, f"document stores are on by default: total={default['total']}")
 
     flagged = run(root, "--document-stores")
     entries = flagged.get("entries", [])
