@@ -1190,6 +1190,7 @@ def scan(
     include_governed: bool = True,
     exclude_paths: list[str] | None = None,
     policy: Policy | None = None,
+    include_document_stores: bool = False,
 ) -> list[Candidate]:
     """Scan ``root`` and return candidates ranked by confidence then path.
 
@@ -1210,11 +1211,15 @@ def scan(
     are skipped. ``policy`` controls capability → severity mapping;
     defaults to ``Policy.default()``.
     """
-    if not (include_mutations or include_ai or include_deps):
+    if not (include_mutations or include_ai or include_deps or include_document_stores):
         return []
 
     excludes = exclude_paths or []
     active_policy = policy or Policy.default()
+    if include_document_stores:
+        # The overlay adds only the database.write.* severities; it leaves every
+        # other capability's severity as the caller's policy set it.
+        active_policy = Policy(rules={**active_policy.rules, **DOCUMENT_STORE_POLICY_OVERLAY})
 
     patterns: list[tuple[str, str, str, str, str, frozenset[str]]] = []
     if include_mutations:
@@ -1239,6 +1244,11 @@ def scan(
 
     if include_deps:
         for c in scan_dependencies(root):
+            if not (excludes and _path_is_excluded(c.file, excludes)):
+                candidates.append(c)
+
+    if include_document_stores:
+        for c in scan_document_stores(root, policy=active_policy)["candidates"]:
             if not (excludes and _path_is_excluded(c.file, excludes)):
                 candidates.append(c)
 
@@ -1810,16 +1820,13 @@ def _ref_dep_candidates(rel: str, text: str) -> list[Candidate]:
 # best-effort; if importing the package version fails we fall back to a
 # sentinel so the SARIF still validates.
 _TOOL_NAME = "solo-govern"
-# LOCAL VENDOR EDIT (2026-12-15, strix-personal in Strixgov/skills).
-# Upstream this read https://github.com/Tarshann/solo-builder-core. That URI is
-# emitted into SARIF as run.tool.driver.informationUri AND as the base of every
-# rule's helpUri, so external consumers — GitHub code scanning, IDEs — follow it.
-# The repository is not publicly readable under either org name (raw.github
-# usercontent returned 404 for Strixgov/ and Tarshann/ alike on 2026-12-15,
-# while a known-public control returned 200), so every such link was a dead end
-# for anyone outside Strix. The product homepage is public, stable across the
-# 2026-12-08 org rename, and is what the package's own PyPI metadata lists as
-# its Homepage. Fix belongs upstream in solo-builder-core; re-apply on re-vendor.
+# Emitted into SARIF as run.tool.driver.informationUri and as the base of every
+# rule's helpUri, so external consumers (GitHub code scanning, IDEs) follow it.
+# The product homepage is public and stable across the 2026-12-08 org rename, and
+# is what the package's own PyPI metadata lists as its Homepage. The repository
+# was not publicly readable under either org name (raw.githubusercontent returned
+# 404 for Strixgov/ and Tarshann/ on 2026-12-15, while a known-public control
+# returned 200), so the repository link was a dead end for anyone outside Strix.
 _TOOL_INFORMATION_URI = "https://www.strixgov.com"
 _SARIF_SCHEMA_URI = (
     "https://raw.githubusercontent.com/oasis-tcs/sarif-spec/master/Schemata/sarif-schema-2.1.0.json"
@@ -2120,6 +2127,428 @@ def _format_human(candidates: list[Candidate]) -> str:
     return "\n".join(lines)
 
 
+# ---- Document-store discovery (P0 correction, 2026-12-16) -------------------
+#
+# Discovery only. This pass finds writes to document-store references by static
+# name binding inside one JavaScript/TypeScript file, plus the chain form
+# ``<expr>.doc(...).set(...)``. It reports what it cannot resolve as UNRESOLVED
+# instead of dropping it. Nothing here shows a detected write is governed: every
+# candidate stays ``governance_status="OPEN"``, and the register is read as an
+# untrusted list of declarations, never as evidence. See
+# ``DOCUMENT_STORE_NOT_ESTABLISHED`` for what this pass does not cover.
+
+DOCUMENT_STORE_SCHEMA = "solo.document_store_discovery/v1"
+DOCUMENT_STORE_NOT_ESTABLISHED: tuple[str, ...] = (
+    "writes through a document reference passed in as a parameter or argument are not followed; "
+    "they are listed as UNRESOLVED where the reference is visible",
+    "writes whose receiver is computed at runtime (for example obj[key].set) are listed as UNRESOLVED, not resolved",
+    "a shared boundary is recognised only when the document path is exactly one parameter of the function",
+    "helper calls are matched by the names of boundary functions defined in the scanned tree; calls through other names are not",
+    "function extents are found by brace matching, which does not account for braces inside string literals",
+    "whether any detected write is governed at runtime; discovery is not enforcement evidence",
+)
+DOCUMENT_STORE_POLICY_OVERLAY: dict[str, str] = {"database.write.*": "warning"}
+
+_DOC_WRITE_RE = re.compile(r"\.\s*(set|update|delete|create)\s*\(")
+_DOC_BIND_RE = re.compile(r"(?<![\w$.])([A-Za-z_$][\w$]*)\s*=(?![=>])")
+_DOC_IDENT = r"[A-Za-z_$][\w$]*"
+_DOC_FUNC_RES = (
+    re.compile(r"\bfunction\s+(" + _DOC_IDENT + r")\s*\(([^)]*)\)\s*\{"),
+    re.compile(
+        r"(" + _DOC_IDENT + r"(?:\s*\.\s*" + _DOC_IDENT + r")*)\s*=\s*function\s*\w*\s*\(([^)]*)\)\s*\{"
+    ),
+)
+_DOC_REGISTER_RE = re.compile(r"\bid:\s*'([A-Z]+-\d+)'.*?\bwhere:\s*'([^']*)'")
+_DOC_JS_EXTS = frozenset({".js", ".jsx", ".mjs", ".ts", ".tsx"})
+
+
+def _doc_close_paren(text: str, open_idx: int) -> int:
+    depth = 0
+    for i in range(open_idx, len(text)):
+        if text[i] == "(":
+            depth += 1
+        elif text[i] == ")":
+            depth -= 1
+            if depth == 0:
+                return i
+    return -1
+
+
+def _doc_open_paren(text: str, close_idx: int) -> int:
+    depth = 0
+    for i in range(close_idx, -1, -1):
+        if text[i] == ")":
+            depth += 1
+        elif text[i] == "(":
+            depth -= 1
+            if depth == 0:
+                return i
+    return -1
+
+
+def _doc_close_brace(text: str, open_idx: int) -> int:
+    depth = 0
+    for i in range(open_idx, len(text)):
+        if text[i] == "{":
+            depth += 1
+        elif text[i] == "}":
+            depth -= 1
+            if depth == 0:
+                return i
+    return len(text) - 1
+
+
+def _doc_in_literal(text: str, pos: int) -> bool:
+    """True when ``pos`` sits inside a string literal or a ``//`` comment on its line.
+
+    Approximate: it does not track template literals that span lines, and it is
+    reported as a limit in DOCUMENT_STORE_NOT_ESTABLISHED.
+    """
+    line_start = text.rfind("\n", 0, pos) + 1
+    quote = None
+    i = line_start
+    while i < pos:
+        c = text[i]
+        if quote:
+            if c == "\\":
+                i += 2
+                continue
+            if c == quote:
+                quote = None
+        elif c in "'\"`":
+            quote = c
+        elif c == "/" and text[i : i + 2] == "//":
+            return True
+        i += 1
+    return quote is not None
+
+
+def _doc_functions(text: str) -> list[dict]:
+    out: list[dict] = []
+    for rx in _DOC_FUNC_RES:
+        for m in rx.finditer(text):
+            params = [p.split("=")[0].strip() for p in m.group(2).split(",") if p.strip()]
+            brace = m.end() - 1
+            out.append(
+                {
+                    "name": m.group(1).split(".")[-1].strip(),
+                    "params": params,
+                    "start": brace,
+                    "end": _doc_close_brace(text, brace),
+                }
+            )
+    return out
+
+
+def _doc_chain(funcs: list[dict], pos: int) -> list[str]:
+    """Names of every function enclosing ``pos``, innermost first."""
+    inside = sorted(
+        (f for f in funcs if f["start"] < pos <= f["end"]), key=lambda f: f["start"], reverse=True
+    )
+    return [f["name"] for f in inside] or ["<top-level>"]
+
+
+def _doc_innermost(funcs: list[dict], pos: int) -> dict | None:
+    inside = [f for f in funcs if f["start"] < pos <= f["end"]]
+    return max(inside, key=lambda f: f["start"]) if inside else None
+
+
+def _doc_bindings(text: str, funcs: list[dict]) -> list[dict]:
+    """Every assignment to a bare name, with the function scope it sits in.
+
+    ``target`` is the argument of a ``.doc(...)`` call on the same statement, or
+    None when the assignment binds something else.
+    """
+    out: list[dict] = []
+    for m in _DOC_BIND_RE.finditer(text):
+        pos = m.start(1)
+        scope = _doc_innermost(funcs, pos)
+        eol = min(
+            (i for i in (text.find(";", m.end()), text.find("\n", m.end())) if i != -1), default=len(text)
+        )
+        rhs = text[m.end() : eol]
+        target = None
+        idx = rhs.find(".doc(")
+        if idx != -1:
+            open_idx = m.end() + idx + len(".doc")
+            close_idx = _doc_close_paren(text, open_idx)
+            if close_idx != -1:
+                target = text[open_idx + 1 : close_idx].strip()
+        out.append({"name": m.group(1), "pos": pos, "scope": scope, "target": target})
+    return out
+
+
+def _doc_scope_key(binding: dict) -> int | None:
+    return binding["scope"]["start"] if binding["scope"] else None
+
+
+def _doc_alias_for(bindings: list[dict], name: str, write_pos: int, funcs: list[dict]) -> dict | None:
+    """Resolve ``name`` at ``write_pos`` to a document binding, innermost scope first.
+
+    The nearest scope that binds ``name`` decides. If that scope also assigns
+    something other than a document reference to it, the name is ambiguous there
+    and is not resolved; it is never borrowed from an outer scope.
+    """
+    enclosing = sorted((f["start"] for f in funcs if f["start"] < write_pos <= f["end"]), reverse=True)
+    for key in [*enclosing, None]:
+        here = [b for b in bindings if b["name"] == name and _doc_scope_key(b) == key]
+        if not here:
+            continue
+        if any(b["target"] is None for b in here):
+            return None
+        return here[0]
+    return None
+
+
+def _doc_resolve_writes(rel: str, text: str) -> list[dict]:
+    funcs = _doc_functions(text)
+    bindings = _doc_bindings(text, funcs)
+    lines = text.splitlines()
+    out: list[dict] = []
+
+    def record(
+        pos: int,
+        status: str,
+        via: str,
+        target: str | None,
+        binding_pos: int | None,
+        reason: str | None = None,
+    ):
+        line = text.count("\n", 0, pos) + 1
+        writer = _doc_innermost(funcs, pos)
+        owner = _doc_innermost(funcs, binding_pos) if binding_pos is not None else writer
+        boundary = bool(owner and target is not None and target in owner["params"] and status == "resolved")
+        out.append(
+            {
+                "file": rel,
+                "line": line,
+                "snippet": lines[line - 1].rstrip() if 0 < line <= len(lines) else "",
+                "status": status,
+                "via": via,
+                "target": target,
+                "reason": reason,
+                "enclosing": writer["name"] if writer else "<top-level>",
+                "enclosing_chain": _doc_chain(funcs, pos),
+                "class": ("boundary" if boundary else "business") if status == "resolved" else "unresolved",
+                "boundary_function": (owner["name"] if boundary and owner else None),
+            }
+        )
+
+    for m in _DOC_WRITE_RE.finditer(text):
+        if _doc_in_literal(text, m.start()):
+            continue
+        j = m.start() - 1
+        while j >= 0 and text[j].isspace():
+            j -= 1
+        if j < 0:
+            continue
+        if text[j] == ")":
+            op = _doc_open_paren(text, j)
+            if op < 0 or not re.search(r"(?:^|[^\w$])doc\s*$", text[:op]):
+                continue  # e.g. new Map().set(...): not a document reference
+            record(m.start(), "resolved", "chain", text[op + 1 : j].strip(), None)
+        elif text[j] == "]":
+            record(m.start(), "unresolved", "computed receiver", None, None, "receiver computed at runtime")
+        else:
+            k = j
+            while k >= 0 and (text[k].isalnum() or text[k] in "_$"):
+                k -= 1
+            name = text[k + 1 : j + 1]
+            if not name or (k >= 0 and text[k] == "."):
+                continue  # a property such as S.ref.set is not a bare alias
+            info = _doc_alias_for(bindings, name, m.start(), funcs)
+            if info is not None:
+                record(m.start(), "resolved", f"alias {name}", info["target"], info["pos"])
+
+    for b in bindings:
+        if b["target"] is None:
+            continue
+        scope_start = b["scope"]["start"] if b["scope"] else 0
+        scope_end = b["scope"]["end"] if b["scope"] else len(text) - 1
+        if _doc_alias_for(bindings, b["name"], scope_start + 1, funcs) is None:
+            continue
+        for ref in re.finditer(
+            r"[(,\[]\s*" + re.escape(b["name"]) + r"\s*[,)\]]", text[scope_start:scope_end]
+        ):
+            record(
+                scope_start + ref.start(),
+                "unresolved",
+                f"alias {b['name']} passed as an argument",
+                None,
+                None,
+                "document reference passed to another function; not followed",
+            )
+    return out
+
+
+def _doc_helper_calls(rel: str, text: str, boundary_names: set[str]) -> list[dict]:
+    if not boundary_names:
+        return []
+    funcs = _doc_functions(text)
+    lines = text.splitlines()
+    pat = re.compile(
+        r"(?<![\w$])((?:[\w$]+\s*\.\s*)*)(" + "|".join(sorted(map(re.escape, boundary_names))) + r")\s*\("
+    )
+    out: list[dict] = []
+    for m in pat.finditer(text):
+        if _doc_in_literal(text, m.start()):
+            continue
+        line_no = text.count("\n", 0, m.start()) + 1
+        line = lines[line_no - 1]
+        if re.search(r"\bfunction\s+" + re.escape(m.group(2)) + r"\b|=\s*function", line):
+            continue  # the definition itself, not a call
+        writer = _doc_innermost(funcs, m.start())
+        out.append(
+            {
+                "file": rel,
+                "line": line_no,
+                "snippet": line.rstrip(),
+                "status": "resolved",
+                "via": f"helper {m.group(2)}",
+                "target": None,
+                "reason": None,
+                "enclosing": writer["name"] if writer else "<top-level>",
+                "enclosing_chain": _doc_chain(funcs, m.start()),
+                "class": "helper_call",
+                "boundary_function": m.group(2),
+            }
+        )
+    return out
+
+
+def _doc_register_claims(root: Path) -> list[dict]:
+    claims: list[dict] = []
+    for src in _iter_source_files(root):
+        if src.suffix.lower() not in _DOC_JS_EXTS or _is_test_path(str(src.relative_to(root))):
+            continue
+        text = src.read_text(encoding="utf-8", errors="replace")
+        if "id: '" not in text:
+            continue
+        for lineno, line in enumerate(text.splitlines(), start=1):
+            m = _DOC_REGISTER_RE.search(line)
+            if not m:
+                continue
+            where = m.group(2)
+            fm = re.match(r"\s*(\S+\.(?:js|jsx|mjs|ts|tsx|py))\b", where)
+            fn = re.search(r"(" + _DOC_IDENT + r")\s*\(\s*\)", where)
+            claims.append(
+                {
+                    "id": m.group(1),
+                    "where": where,
+                    "file": fm.group(1) if fm else None,
+                    "function": fn.group(1) if fn else None,
+                    "register_file": str(src.relative_to(root)),
+                    "register_line": lineno,
+                }
+            )
+    return claims
+
+
+def scan_document_stores(root: Path, *, policy: Policy | None = None) -> dict:
+    """Discover document-store writes and reconcile them with the in-tree register.
+
+    Returns a report dict (schema ``DOCUMENT_STORE_SCHEMA``). ``candidates`` are
+    ``Candidate`` objects, all ``governance_status="OPEN"``. ``register`` lists the
+    declarations found, each with a reconciliation status; those statuses describe
+    whether a declaration matches a detection, not whether anything is governed.
+    """
+    active = Policy.from_dict(DOCUMENT_STORE_POLICY_OVERLAY) if policy is None else policy
+    writes: list[dict] = []
+    for src in _iter_source_files(root):
+        if src.suffix.lower() not in _DOC_JS_EXTS:
+            continue
+        rel = str(src.relative_to(root))
+        if _is_test_path(rel):
+            continue
+        writes.extend(
+            {**w, "rel": rel}
+            for w in _doc_resolve_writes(rel, src.read_text(encoding="utf-8", errors="replace"))
+        )
+
+    boundary_names = {w["boundary_function"] for w in writes if w["class"] == "boundary"}
+    helpers: list[dict] = []
+    for src in _iter_source_files(root):
+        if src.suffix.lower() not in _DOC_JS_EXTS:
+            continue
+        rel = str(src.relative_to(root))
+        if _is_test_path(rel):
+            continue
+        helpers.extend(
+            _doc_helper_calls(rel, src.read_text(encoding="utf-8", errors="replace"), boundary_names)
+        )
+
+    sites = [w for w in writes if w["status"] == "resolved"] + helpers
+    unresolved = [w for w in writes if w["status"] == "unresolved"]
+
+    claims = _doc_register_claims(root)
+    claimed: set[int] = set()
+    register: list[dict] = []
+    for c in claims:
+        matched: list[int] = []
+        if not c["file"] or not c["function"]:
+            status = "declared_unparseable"
+        elif not (root / c["file"]).is_file():
+            status = "declared_location_missing"
+        else:
+            matched = [
+                i
+                for i, s in enumerate(sites)
+                if s["file"] == c["file"] and c["function"] in s["enclosing_chain"]
+            ]
+            status = "declared_and_detected" if matched else "declared_not_detected_at_location"
+            claimed.update(matched)
+        register.append(
+            {
+                **c,
+                "status": status,
+                "detected_sites": [f"{sites[i]['file']}:{sites[i]['line']}" for i in matched],
+            }
+        )
+    undeclared = [i for i in range(len(sites)) if i not in claimed]
+
+    candidates: list[Candidate] = []
+    for w in sites + unresolved:
+        capability = (
+            f"database.write.{w['class']}" if w["class"] != "unresolved" else "database.write.unresolved"
+        )
+        candidates.append(
+            Candidate(
+                file=w["rel"] if "rel" in w else w["file"],
+                line=w["line"],
+                snippet=w["snippet"],
+                kind="mutation",
+                category="document-store",
+                capability_id=capability,
+                confidence="high" if w["status"] == "resolved" else "medium",
+                governed=False,
+                governance_status="OPEN",
+            )
+        )
+    for cand in candidates:
+        cand.severity = active.severity_for(cand.capability_id)
+
+    return {
+        "schema": DOCUMENT_STORE_SCHEMA,
+        "counts": {
+            "resolved_writes": sum(1 for w in writes if w["status"] == "resolved"),
+            "boundary": sum(1 for w in writes if w["class"] == "boundary"),
+            "business": sum(1 for w in writes if w["class"] == "business"),
+            "helper_calls": len(helpers),
+            "unresolved": len(unresolved),
+            "register_entries": len(register),
+            "register_unmatched": sum(1 for r in register if r["status"] != "declared_and_detected"),
+            "detected_undeclared": len(undeclared),
+        },
+        "candidates": candidates,
+        "sites": [{k: v for k, v in s.items() if k != "rel"} for s in sites],
+        "unresolved": [{k: v for k, v in u.items() if k != "rel"} for u in unresolved],
+        "register": register,
+        "detected_undeclared": [f"{sites[i]['file']}:{sites[i]['line']}" for i in undeclared],
+        "governance_status": "OPEN for every candidate; discovery is not enforcement evidence",
+        "not_established": list(DOCUMENT_STORE_NOT_ESTABLISHED),
+    }
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description=("Scan for governance-relevant action points (irreversible mutations and AI surfaces).")
@@ -2151,6 +2580,20 @@ def main(argv: list[str] | None = None) -> int:
         "--include-deps",
         action="store_true",
         help="Also scan pyproject.toml / requirements*.txt / package.json for AI SDK packages.",
+    )
+    parser.add_argument(
+        "--document-stores",
+        action="store_true",
+        help=(
+            "Also discover document-store writes (database.write.*) in JavaScript/TypeScript, "
+            "classified as shared boundary, business, helper call, or unresolved. Discovery only: "
+            "not enforcement evidence."
+        ),
+    )
+    parser.add_argument(
+        "--document-store-report",
+        metavar="PATH",
+        help="Write the document-store discovery report (JSON, includes register reconciliation) to PATH.",
     )
     parser.add_argument(
         "--exclude-governed",
@@ -2216,6 +2659,19 @@ def main(argv: list[str] | None = None) -> int:
             include_deps=args.include_deps,
             include_governed=not args.exclude_governed,
             exclude_paths=args.exclude_paths,
+            include_document_stores=args.document_stores,
+        )
+    if args.document_store_report:
+        report = scan_document_stores(root)
+        Path(args.document_store_report).write_text(
+            json.dumps(
+                {k: v for k, v in report.items() if k != "candidates"},
+                indent=2,
+                sort_keys=True,
+                default=str,
+            )
+            + "\n",
+            encoding="utf-8",
         )
 
     if output_format == "sarif":

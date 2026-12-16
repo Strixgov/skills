@@ -66,6 +66,12 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--limit", type=int, default=50, help="Max candidates (default 50).")
     p.add_argument("--json", action="store_true", help="Emit JSON instead of the human report.")
     p.add_argument(
+        "--document-stores",
+        action="store_true",
+        help="Also discover document-store writes (database.write.*) in JavaScript/TypeScript: "
+        "shared boundary, business, helper call, or unresolved. Discovery only, not enforcement evidence.",
+    )
+    p.add_argument(
         "--no-legend",
         action="store_true",
         help="Omit the 'how to read this' block from the text report. The measurement "
@@ -84,6 +90,7 @@ def main(argv: list[str] | None = None) -> int:
         include_mutations=not args.only_ai,
         include_ai=args.include_ai or args.only_ai,
         include_deps=args.include_deps,
+        include_document_stores=args.document_stores,
     )
     # A published page is an action point too: it makes a claim to a reader, and
     # the ungoverned form is a claim with no check that can run where it lands.
