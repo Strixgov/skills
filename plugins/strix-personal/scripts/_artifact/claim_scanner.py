@@ -321,7 +321,9 @@ def scan_page(html: str, rules: dict | None = None) -> list[Finding]:
     for m in re.finditer(r"""<script\b[^>]*\bsrc\s*=\s*["']([^"']+)["']""", html, re.I):
         src = m.group(1)
         line = _line_of(html, m.start())
-        if src.startswith(("/", "./", "../")):
+        # Anything that is not an absolute URL (scheme:) or protocol-relative (//)
+        # is a path: bare ("js/app.js"), "./", "../" or root-absolute ("/x.js").
+        if not re.match(r"^(//|[a-z][a-z0-9+.\-]*:)", src, re.I):
             fire("RELATIVE_SCRIPT", f'<script src="{src}"> is a relative path', line)
             continue
         hm = re.match(r"^https?://([^/?#]+)(/[^?#]*)?", src, re.I)

@@ -143,7 +143,8 @@ export function findings(html) {
   // ---- structural: script origins the artifact host refuses, silently -------
   const srcs = [...html.matchAll(/<script\b[^>]*\bsrc\s*=\s*["']([^"']+)["']/gi)].map((m) => m[1]);
   for (const src of srcs) {
-    if (src.startsWith("/") || src.startsWith("./") || src.startsWith("../")) {
+    // Not an absolute URL (scheme:) or protocol-relative (//): a path, bare or not.
+    if (!/^(\/\/|[a-z][a-z0-9+.-]*:)/i.test(src)) {
       fire("RELATIVE_SCRIPT", `<script src="${src}"> is a relative path`);
       continue;
     }

@@ -47,6 +47,15 @@ ok(codes(scan(`<script src="https://cdn.jsdelivr.net/gh/u/r/x.js"></script>`)).i
 ok(scan(`<script src="https://cdnjs.cloudflare.com/ajax/libs/x/x.js"></script>`).blocking === 0,
    "cdnjs is allowed");
 
+// Relative script paths: any path that is not an absolute URL is flagged,
+// including bare paths like js/app.js (the form multi-file pages use).
+for (const src of ["js/app.js", "./js/app.js", "../js/app.js", "/shim.js"]) {
+  ok(codes(scan(`<script src="${src}"></script>`)).includes("RELATIVE_SCRIPT"),
+     `RELATIVE_SCRIPT fires for ${src}`);
+}
+ok(!codes(scan(`<script src="https://cdnjs.cloudflare.com/ajax/libs/x/x.js"></script>`)).includes("RELATIVE_SCRIPT"),
+   "an absolute https URL is not a relative script");
+
 // Runtime fetch to a host an artifact cannot reach.
 ok(codes(scan(`<script>fetch("https://www.strixgov.com/api/public/proof/5686")</script>`)).includes("RUNTIME_FETCH_BLOCKED"),
    "catches a view-time fetch to a blocked host");
