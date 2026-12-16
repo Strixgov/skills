@@ -74,6 +74,15 @@ const CORPUS = {
     `</ol><p>Reached VERIFIED: 0 of 35 action points.</p>`,
   // Two stage names are not the lifecycle; a bare verdict band still fires.
   "partial-legend.html": `<ol><li>WRAPPED</li><li>VERIFIED</li></ol>`,
+  // A status page whose legend is one heading sentence, with one chip per
+  // operation. The sentence lays out all six stages, so the chips are vocabulary.
+  "lifecycle-sentence.html": `<h2>Governance lifecycle: DETECTED -&gt; WRAPPABLE -&gt; WRAPPED -&gt; TESTED -&gt; ENFORCED -&gt; VERIFIED</h2>` +
+    `<table>` + Array.from({ length: 35 }, (_, i) => `<tr><td>op ${i}</td><td><span class="chip">VERIFIED</span></td></tr>`).join("") +
+    `</table><p>Reached VERIFIED: 0 of 35 action points</p>`,
+  // The same heading with its last stage highlighted: a separate text node.
+  "lifecycle-highlight.html": `<h2>Governance lifecycle: DETECTED -&gt; WRAPPABLE -&gt; WRAPPED -&gt; TESTED -&gt; ENFORCED -&gt; <span class="current">VERIFIED</span></h2>`,
+  // A lifecycle that stops short of VERIFIED excuses nothing: a bare band is a claim.
+  "lifecycle-short-band.html": `<h2>Governance lifecycle: DETECTED -&gt; WRAPPABLE -&gt; WRAPPED -&gt; TESTED -&gt; ENFORCED</h2>\n<p class="verdict">VERIFIED</p>`,
   // A remote embed fetches its verdict at view time: blocking in both scanners.
   "embed-only.html": `<strix-verify evidence-id="5686" proof-base="https://www.strixgov.com"></strix-verify>`,
 };
@@ -92,9 +101,11 @@ r = c.load_rules()
 out = {}
 for p in sorted(Path(${JSON.stringify(DIR)}).glob("*.html")):
     html = p.read_text()
+    res = c.scan_page(html, r)
     out[p.name] = {
-        "codes": sorted(f.code for f in c.scan_page(html, r)),
+        "codes": sorted(f.code for f in res),
         "claims": c._claims_proof(html, r),
+        "matched": sorted(str(getattr(f, "matched", None)) for f in res if f.code == "UNEARNED_VERDICT"),
     }
 print(json.dumps(out))
 `], { encoding: "utf8" }));
@@ -167,6 +178,27 @@ ok(findings(CORPUS["embed-only.html"]).some((f) => f.code === "REMOTE_VERIFICATI
    "embed-only.html: Node flags a view-time remote verification as blocking");
 ok(py["embed-only.html"].codes.includes("REMOTE_VERIFICATION"),
    "embed-only.html: Python flags a view-time remote verification as blocking");
+
+// A lifecycle stated as a sentence excuses its chips in BOTH languages; a
+// lifecycle that stops short of VERIFIED excuses nothing, and both name the match.
+for (const name of ["lifecycle-sentence.html", "lifecycle-highlight.html"]) {
+  ok(!findings(CORPUS[name]).some((f) => f.code === "UNEARNED_VERDICT"),
+     `${name}: Node reads a lifecycle sentence as vocabulary`);
+  ok(!py[name].codes.includes("UNEARNED_VERDICT"),
+     `${name}: Python reads a lifecycle sentence as vocabulary`);
+}
+const shortBand = findings(CORPUS["lifecycle-short-band.html"]).find((f) => f.code === "UNEARNED_VERDICT");
+ok(shortBand !== undefined, "lifecycle-short-band.html: Node still catches the bare band");
+ok(py["lifecycle-short-band.html"].codes.includes("UNEARNED_VERDICT"),
+   "lifecycle-short-band.html: Python still catches the bare band");
+ok(shortBand?.matched === "VERIFIED" && JSON.stringify(py["lifecycle-short-band.html"].matched) === JSON.stringify(["VERIFIED"]),
+   `lifecycle-short-band.html: both scanners report the same matched text (node ${shortBand?.matched}, python ${JSON.stringify(py["lifecycle-short-band.html"].matched)})`);
+
+// verification_present must not accept a stage name, in either language.
+for (const stage of rules.lifecycle_stages) {
+  ok(!new RegExp(rules.detectors.verification_present, "i").test(stage),
+     `verification_present (Node) does not accept ${stage}`);
+}
 
 // The lifecycle stage vocabulary the rule table excuses must be strix-personal's
 // own: a stage added or renamed there must reach the scanner, not drift from it.

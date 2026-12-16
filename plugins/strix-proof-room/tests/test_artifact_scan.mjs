@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { scopeOf, claimsProof } from "../scripts/artifact_scan.mjs";
+import { scopeOf, claimsProof, RULES } from "../scripts/artifact_scan.mjs";
 
 const SCAN = join(dirname(fileURLToPath(import.meta.url)), "..", "scripts", "artifact_scan.mjs");
 const DIR = mkdtempSync(join(tmpdir(), "strix-scan-"));
@@ -197,6 +197,57 @@ ok(!codes(scan(`<html><body><article data-strix-evidence="5686"><p>Signed eviden
   </article><p>does not mean the action it describes was executed</p><p>npx @strixgov/verifier@latest 5686</p>
   <p>recordCanonicalJson</p></body></html>`)).includes("REMOTE_VERIFICATION"),
    "an upgraded page with inlined bytes and no embed is not a remote-verification finding");
+
+// ---- LIFECYCLE STATED IN PROSE: a legend that is one sentence, not six chips --
+// A status page can state the whole lifecycle in one heading sentence and then
+// print one chip per operation. The chips are the page's vocabulary: the page
+// lays out every stage, so a stage name is not a verdict about the page. Before
+// this fix only a legend of six standalone chips excused the chips, so a page
+// that stated the lifecycle as a sentence was blocked as an unearned claim.
+const SENTENCE_LEGEND = "Governance lifecycle: DETECTED -&gt; WRAPPABLE -&gt; WRAPPED -&gt; TESTED -&gt; ENFORCED -&gt; VERIFIED";
+const OPERATION_CHIPS = Array.from({ length: 35 }, (_, i) =>
+  `<tr><td>operation ${i}</td><td><span class="chip">VERIFIED</span></td></tr>`).join("");
+const STATUS_SENTENCE = `<html><body><h2>${SENTENCE_LEGEND}</h2>
+  <p>Reached VERIFIED: 0 of 35 action points</p><table>${OPERATION_CHIPS}</table></body></html>`;
+ok(!codes(scan(STATUS_SENTENCE)).includes("UNEARNED_VERDICT"),
+   "a status page whose lifecycle is one heading sentence does not read its 35 chips as unearned verdicts");
+// The same heading with its last stage highlighted: that stage is its own text
+// node, so it reaches the standalone check. The sentence still lays out all six.
+const STATUS_HIGHLIGHT = `<html><body><h2>Governance lifecycle: DETECTED -&gt; WRAPPABLE -&gt; WRAPPED -&gt; TESTED -&gt; ENFORCED -&gt; <span class="current">VERIFIED</span></h2></body></html>`;
+ok(!codes(scan(STATUS_HIGHLIGHT)).includes("UNEARNED_VERDICT"),
+   "a highlighted final stage inside the lifecycle sentence is vocabulary, not a verdict");
+ok(scan(STATUS_HIGHLIGHT).blocking === 0, "a lifecycle sentence with a highlighted stage has no blocking finding");
+// A heading that states the lifecycle with no verdict anywhere is clean.
+ok(!codes(scan(`<html><body><h2>${SENTENCE_LEGEND}</h2></body></html>`)).includes("UNEARNED_VERDICT"),
+   "a lifecycle heading on its own is not a verdict");
+// A lifecycle that stops short of VERIFIED excuses nothing: the bare band is a claim.
+const FIVE_THEN_BAND = `<html><body><h2>Governance lifecycle: DETECTED -&gt; WRAPPABLE -&gt; WRAPPED -&gt; TESTED -&gt; ENFORCED</h2>
+<p class="verdict">VERIFIED</p></body></html>`;
+ok(codes(scan(FIVE_THEN_BAND)).includes("UNEARNED_VERDICT"),
+   "a lifecycle that stops short of VERIFIED does not excuse a bare verdict band");
+// The finding names the text it matched and where, so a reviewer sees the word.
+const band = scan(FIVE_THEN_BAND).findings.find((f) => f.code === "UNEARNED_VERDICT");
+ok(band && band.matched === "VERIFIED",
+   `UNEARNED_VERDICT reports the matched text (got ${JSON.stringify(band?.matched)})`);
+ok(band && band.line === 2, `UNEARNED_VERDICT reports its line (got ${JSON.stringify(band?.line)})`);
+
+// A stage name is never a check. verification_present must not accept any
+// lifecycle stage, or a status page could read itself as a page that verifies.
+for (const stage of RULES.lifecycle_stages) {
+  ok(!new RegExp(RULES.detectors.verification_present, "i").test(stage),
+     `verification_present does not accept the stage name ${stage}`);
+}
+
+// An embed is NOT a check that runs in the page. A page whose only "verification"
+// is a remote embed still has no check of its own, so a bare verdict beside it is
+// still an unearned verdict, and the embed itself is a blocking remote finding.
+// This is what lets the governor's control fire on it instead of being bypassed.
+const EMBED_AND_BAND = `<html><body><strix-verify evidence-id="5686" proof-base="https://www.strixgov.com"></strix-verify>
+<p class="verdict">VERIFIED</p></body></html>`;
+ok(codes(scan(EMBED_AND_BAND)).includes("REMOTE_VERIFICATION"),
+   "an embed beside a verdict band is a blocking remote-verification finding");
+ok(codes(scan(EMBED_AND_BAND)).includes("UNEARNED_VERDICT"),
+   "an embed does not count as verification_present: a bare verdict beside it is still unearned");
 
 // Usage.
 try { execFileSync("node", [SCAN], { encoding: "utf8", stdio: "pipe" }); fail++; console.error("FAIL: no-arg should exit 2"); }

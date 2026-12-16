@@ -66,10 +66,20 @@ export function scriptRegionOf(attrs, execTypes, dataTypes) {
  * @param {string[]} execTypes  rule table's script_exec_types
  * @param {string[]} quotedElements  rule table's quoted_elements
  * @param {string[]} dataTypes  rule table's script_data_types
- * @returns {{script_exec: Segment[], script_data: Segment[], markup: Segment[], prose: Segment[]}}
+ * @param {string[]} inlineTags  rule table's run_inline_tags: tags that do not
+ *   end a run of prose (a <span> inside a sentence is the same sentence)
+ * @returns {{script_exec: Segment[], script_data: Segment[], markup: Segment[], prose: Segment[], prose_runs: string[]}}
  */
-export function regions(html, execTypes, quotedElements = [], dataTypes = []) {
-  const out = { script_exec: [], script_data: [], script_text: [], markup: [], prose: [], code_sample: [] };
+export function regions(html, execTypes, quotedElements = [], dataTypes = [], inlineTags = []) {
+  const out = { script_exec: [], script_data: [], script_text: [], markup: [], prose: [], code_sample: [], prose_runs: [] };
+  const inline = new Set(inlineTags.map((t) => t.toLowerCase()));
+  // A run is what a reader sees as one piece of text. It is closed by any tag
+  // that is not inline, by quoted material, and by the edge of an outside span.
+  let run = null;
+  const flush = () => {
+    if (run) { const text = run.join(" ").trim(); if (text) out.prose_runs.push(text); }
+    run = null;
+  };
 
   // Spans of quoted material. Text inside these is the page quoting a token,
   // not the page speaking. Nested quotes collapse into the outermost span.
@@ -106,26 +116,33 @@ export function regions(html, execTypes, quotedElements = [], dataTypes = []) {
   }
   if (cursor < html.length) outside.push({ text: html.slice(cursor), offset: cursor });
 
+  // A text piece joins the current run when it is prose; quoted text closes it.
+  const pushText = (text, at) => {
+    if (inQuoted(at)) {
+      flush();
+      out.code_sample.push({ text, offset: at });
+    } else {
+      out.prose.push({ text, offset: at });
+      (run ??= []).push(text);
+    }
+  };
+
   for (const seg of outside) {
+    flush(); // a carved <script>/<style>, or the page edge, always ends a run
     let last = 0;
     for (const m of seg.text.matchAll(TAG_RE)) {
-      if (m.index > last) {
-        const at = seg.offset + last;
-        const bucket = inQuoted(at) ? out.code_sample : out.prose;
-        bucket.push({ text: seg.text.slice(last, m.index), offset: at });
-      }
+      if (m.index > last) pushText(seg.text.slice(last, m.index), seg.offset + last);
       out.markup.push({ text: m[0], offset: seg.offset + m.index });
       // An on* attribute is code, wherever it is written.
       for (const h of m[0].matchAll(HANDLER_RE)) {
         out.script_exec.push({ text: h[2], offset: seg.offset + m.index + h.index });
       }
+      const name = (/^<\/?([a-zA-Z][a-zA-Z0-9-]*)/.exec(m[0]) || [])[1]?.toLowerCase();
+      if (!name || !inline.has(name)) flush();
       last = m.index + m[0].length;
     }
-    if (last < seg.text.length) {
-      const at = seg.offset + last;
-      const bucket = inQuoted(at) ? out.code_sample : out.prose;
-      bucket.push({ text: seg.text.slice(last), offset: at });
-    }
+    if (last < seg.text.length) pushText(seg.text.slice(last), seg.offset + last);
+    flush();
   }
   return out;
 }

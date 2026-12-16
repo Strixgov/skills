@@ -115,6 +115,7 @@ if _pw_root is not None and (_pw_root / "node_modules" / "playwright").is_dir():
     ok(p.returncode == 0 and res.get("source") == "STRIX_PLAYWRIGHT_ROOT",
        "STRIX_PLAYWRIGHT_ROOT is consulted first and named as the source of Playwright")
 else:
+    SKIP += 1
     print("SKIP: could not locate a Playwright install — the root-override leg did not run",
           file=sys.stderr)
 
@@ -274,4 +275,9 @@ fetch("http://127.0.0.1:__PORT__/verdict").then(function(){s.setAttribute("data-
     shutil.rmtree(fresh, ignore_errors=True)
 
 print(f"{PASS} passed, {FAIL} failed, {SKIP} skipped")
-sys.exit(0 if FAIL == 0 else 1)
+# A skipped leg is not a pass. Exit 3 is the repository runner's SKIP ("a
+# dependency was not here, and this suite did NOT run"), so the browser legs
+# are reported as not run rather than folded into a green 0-failure run.
+if FAIL:
+    sys.exit(1)
+sys.exit(3 if SKIP else 0)

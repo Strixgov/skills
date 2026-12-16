@@ -57,6 +57,9 @@ class Finding:
     detail: str
     remedy: str
     line: int = 1
+    # The text a detector matched, when the rule names one (UNEARNED_VERDICT,
+    # REMOTE_VERIFICATION). Mirrors the matched field of artifact_scan.mjs.
+    matched: str | None = None
 
 
 def _det(rules: dict, name: str, flags: int = re.I) -> re.Pattern:
@@ -101,18 +104,45 @@ def _script_region_of(attrs: str, exec_types: list[str], data_types: list[str]) 
 
 
 def regions(html: str, exec_types: list[str], quoted_elements: list[str] | None = None,
-            data_types: list[str] | None = None) -> dict:
+            data_types: list[str] | None = None, inline_tags: list[str] | None = None) -> dict:
     """Split a page into the regions a detector may match in.
 
     Each region is a LIST OF (text, offset) segments, never one joined string:
     joining would let a line borrow context from a line it never touches, which
     is how a near-match detector invents findings.
+
+    ``prose_runs`` is the one exception, and only for the lifecycle excuse: the
+    prose a reader sees as one piece of text, joined across inline tags and
+    broken by any block element or quoted material. A detector never matches
+    in it.
     """
-    out: dict[str, list[tuple[str, int]]] = {
+    # Segments are (text, offset) pairs; prose_runs holds plain strings (see below).
+    out: dict[str, list] = {
         "script_exec": [], "script_data": [], "script_text": [],
-        "markup": [], "prose": [], "code_sample": [],
+        "markup": [], "prose": [], "code_sample": [], "prose_runs": [],
     }
     data_types = data_types or []
+    inline = {t.lower() for t in (inline_tags or [])}
+    run: list[str] | None = None
+
+    def flush() -> None:
+        nonlocal run
+        if run:
+            text = " ".join(run).strip()
+            if text:
+                out["prose_runs"].append(text)
+        run = None
+
+    def push_text(text: str, at: int) -> None:
+        nonlocal run
+        if in_quoted(at):
+            flush()
+            out["code_sample"].append((text, at))
+        else:
+            out["prose"].append((text, at))
+            if run is None:
+                run = []
+            run.append(text)
 
     # Spans the page QUOTES rather than asserts.
     quoted: list[tuple[int, int]] = []
@@ -149,18 +179,22 @@ def regions(html: str, exec_types: list[str], quoted_elements: list[str] | None 
         outside.append((html[cursor:], cursor))
 
     for text, base in outside:
+        flush()  # a carved <script>/<style>, or the page edge, always ends a run
         last = 0
         for m in _TAG.finditer(text):
             if m.start() > last:
-                at = base + last
-                out["code_sample" if in_quoted(at) else "prose"].append((text[last:m.start()], at))
+                push_text(text[last:m.start()], base + last)
             out["markup"].append((m.group(0), base + m.start()))
             for h in _HANDLER.finditer(m.group(0)):
                 out["script_exec"].append((h.group(2), base + m.start() + h.start()))
+            name_m = re.match(r"<\/?([a-zA-Z][a-zA-Z0-9-]*)", m.group(0))
+            name = name_m.group(1).lower() if name_m else ""
+            if not name or name not in inline:
+                flush()
             last = m.end()
         if last < len(text):
-            at = base + last
-            out["code_sample" if in_quoted(at) else "prose"].append((text[last:], at))
+            push_text(text[last:], base + last)
+        flush()
     return out
 
 
@@ -194,7 +228,7 @@ def _segments_for(reg: dict, scope: list[str]) -> list[tuple[str, list[tuple[str
     return [(n, reg.get(n, [])) for n in names]
 
 
-def _matches_in(reg: dict, rules: dict, name: str, flags: int = re.I, excuse=None) -> bool:
+def _matches_in(reg: dict, rules: dict, name: str, flags: int = re.I, excuse=None):
     """Does this detector match anywhere it is ALLOWED to match?
 
     "prose_standalone" additionally requires the match to be the POINT of the
@@ -212,10 +246,11 @@ def _matches_in(reg: dict, rules: dict, name: str, flags: int = re.I, excuse=Non
     limit = rules.get("prose_standalone_max_chars", 40)
     for region, segs in _segments_for(reg, scope):
         strict = standalone_prose and region == "prose"
-        for text, _ in segs:
+        for text, base in segs:
             if not strict:
-                if rx.search(text):
-                    return True
+                m = rx.search(text)
+                if m:
+                    return (m.group(0), base + m.start())
                 continue
             t = text.strip()
             if not t:
@@ -223,16 +258,34 @@ def _matches_in(reg: dict, rules: dict, name: str, flags: int = re.I, excuse=Non
             # `excuse` names text that is vocabulary rather than a claim (see _lifecycle_excuse).
             if excuse is not None and excuse(t):
                 continue
-            if whole.match(t) or (len(t) <= limit and rx.search(t)):
-                return True
-    return False
+            at = base + text.index(t)
+            if whole.match(t):
+                return (t, at)
+            if len(t) <= limit:
+                m = rx.search(t)
+                if m:
+                    return (m.group(0), at + m.start())
+    return None
+
+
+def _lays_out_lifecycle(text: str, stages: list[str]) -> bool:
+    """Does this run of prose name every stage, in order? Mirrors laysOutLifecycle()."""
+    pos = 0
+    for s in stages:
+        m = re.compile(rf"(?<![A-Za-z]){s}(?![A-Za-z])").search(text, pos)
+        if not m:
+            return False
+        pos = m.end()
+    return True
 
 
 def _lifecycle_excuse(reg: dict, rules: dict):
-    """Excuse a standalone stage label, but only on a page that lays out EVERY stage.
+    """Excuse a standalone stage label, but only on a page that lays out the lifecycle.
 
-    A status page's chips name stages in a vocabulary. Two stage names are not a
-    lifecycle, so they excuse nothing. Mirrors lifecycleExcuse() in artifact_scan.mjs.
+    A status page's chips name stages in a vocabulary. The page lays the lifecycle
+    out either as six standalone labels or as one run of prose naming all six in
+    order. Two stage names are not a lifecycle, so they excuse nothing.
+    Mirrors lifecycleExcuse() in artifact_scan.mjs.
     """
     label = _det(rules, "lifecycle_label", 0)
     seen = set()
@@ -240,7 +293,10 @@ def _lifecycle_excuse(reg: dict, rules: dict):
         m = label.match(text.strip())
         if m:
             seen.add(m.group(1))
-    if all(s in seen for s in rules["lifecycle_stages"]):
+    stages = rules["lifecycle_stages"]
+    complete = all(s in seen for s in stages) or any(
+        _lays_out_lifecycle(r, stages) for r in reg.get("prose_runs", []))
+    if complete:
         return lambda t: label.match(t) is not None
     return lambda t: False
 
@@ -251,12 +307,13 @@ def scan_page(html: str, rules: dict | None = None) -> list[Finding]:
     by_code = {r["code"]: r for r in rules["rules"]}
     out: list[Finding] = []
     reg = regions(html, rules["script_exec_types"], rules.get("quoted_elements"),
-                  rules.get("script_data_types"))
+                  rules.get("script_data_types"), rules.get("run_inline_tags"))
 
-    def fire(code: str, detail: str | None = None, line: int = 1) -> None:
+    def fire(code: str, detail: str | None = None, line: int = 1, matched: str | None = None) -> None:
         # A rule referenced but not defined is a bug in the table, not a clean page.
         r = by_code[code]
-        out.append(Finding(code, r["severity"], r["lifecycle"], detail or r["detail"], r["remedy"], line))
+        out.append(Finding(code, r["severity"], r["lifecycle"], detail or r["detail"], r["remedy"],
+                           line, matched))
 
     # ---- structural: script origins the artifact host refuses, silently -----
     allowed = set(rules["script_hosts_allowed"])
@@ -298,15 +355,23 @@ def scan_page(html: str, rules: dict | None = None) -> list[Finding]:
     # "checks" means code that RUNS verifies something - not a page that
     # describes verification. That distinction is the whole point of regions.
     checks = _matches_in(reg, rules, "verification_present")
-    if _matches_in(reg, rules, "verdict_asserted", 0, _lifecycle_excuse(reg, rules)) and not checks:
-        fire("UNEARNED_VERDICT")
+    verdict = _matches_in(reg, rules, "verdict_asserted", 0, _lifecycle_excuse(reg, rules))
+    if verdict and not checks:
+        # Name the word that fired and where, so the finding can be checked by eye.
+        text, at = verdict
+        line = _line_of(html, at)
+        fire("UNEARNED_VERDICT",
+             f'{by_code["UNEARNED_VERDICT"]["detail"]} — matched "{text}" on line {line}',
+             line, text)
     if checks and not _matches_in(reg, rules, "signed_bytes_present"):
         fire("CHECK_WITHOUT_BYTES")
 
     # A <strix-verify> embed asks a proof host for its verdict at view time: the
     # same silent failure as RUNTIME_FETCH_BLOCKED, so it blocks governance.
-    if _matches_in(reg, rules, "embed_remote"):
-        fire("REMOTE_VERIFICATION")
+    embed = _matches_in(reg, rules, "embed_remote")
+    if embed:
+        text, at = embed
+        fire("REMOTE_VERIFICATION", line=_line_of(html, at), matched=text[:200])
 
     # ---- structural: publishing an artifact publishes everything in it -----
     # Scoped to the whole document ON PURPOSE. Publishing a page publishes every
@@ -424,8 +489,8 @@ def _claims_proof(html: str, rules: dict) -> bool:
     then reported as an ungoverned action point it was never going to be.
     """
     reg = regions(html, rules["script_exec_types"], rules.get("quoted_elements"),
-                  rules.get("script_data_types"))
-    return _matches_in(reg, rules, "proof_claim")
+                  rules.get("script_data_types"), rules.get("run_inline_tags"))
+    return _matches_in(reg, rules, "proof_claim") is not None
 
 
 #: What the generic lifecycle words mean for a page. The vendored STATE_MEANING
