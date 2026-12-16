@@ -31,6 +31,10 @@ This command reads the page and reports what will break before you publish it.
      re-render it with `/strix-proof-room`, which inlines the signed bytes and
      verifies with WebCrypto in the reader's browser, with no network at view
      time.
+   - `REMOTE_VERIFICATION` (a `<strix-verify>` embed fetching its verdict when the page is
+     viewed) on a page the customer already wrote → `/strix-govern-artifact`. It inlines the
+     signed records into that page, keeps the customer's copy and layout, and checks the
+     result in a browser. A page rendered from a manifest is `/strix-proof-room` instead.
    - `NODE_BUILTIN_IMPORT` → `@strixgov/verifier` is Node-only (it imports
      `node:crypto`). In a browser, call `crypto.subtle.verify` directly.
    - `UNEARNED_VERDICT` → either run the check in the page or state what was

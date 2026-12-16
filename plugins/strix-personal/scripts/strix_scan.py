@@ -22,6 +22,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent / "_artifact"))
 
 import action_scanner  # noqa: E402  (vendored)
 import claim_scanner  # noqa: E402  (artifact pages)
+import coverage_figures  # noqa: E402  (empty-scan coverage is not 100%)
 from lifecycle import (  # noqa: E402  (vendored)
     CONFIDENCE_MEANING,
     FAST_PATH_COMMAND,
@@ -91,9 +92,10 @@ def main(argv: list[str] | None = None) -> int:
         payload = {
             "schema": "strix_personal.scan_report/v1",
             **({"kind_legend": claim_scanner.KIND_LEGEND} if claim_scanner.has_claims(candidates) else {}),
-            "headline": report.headline(),
+            "headline": coverage_figures.headline(report),
             "total": report.total,
-            "coverage": report.coverage(),
+            "coverage": coverage_figures.coverage_value(report),
+            "coverage_applicable": coverage_figures.coverage_applicable(report),
             "by_state": report.by_state(),
             "by_severity": report.by_severity(),
             "measurement": MEASUREMENT_DISCLAIMER,

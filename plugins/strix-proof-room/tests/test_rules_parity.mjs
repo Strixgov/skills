@@ -66,6 +66,16 @@ const CORPUS = {
   "doc-url.html": `<p>Fetch it from <code>https://www.strixgov.com/api/public/proof/1</code>.</p>`,
   "doc-quoted-embed.html": `<p>Use <code>&lt;strix-verify&gt;</code> with a <code>proof-base</code>.</p>`,
   "handler.html": `<div onclick='fetch("https://example.org/x")'>go</div>`,
+  // A lifecycle status page: chips name the stages, and the page lays out the
+  // whole lifecycle. Not a verdict about this page.
+  "lifecycle.html": `<ol>` +
+    ["DETECTED", "WRAPPABLE", "WRAPPED", "TESTED", "ENFORCED", "VERIFIED"]
+      .map((s) => `<li><span class="chip">${s}</span></li>`).join("") +
+    `</ol><p>Reached VERIFIED: 0 of 35 action points.</p>`,
+  // Two stage names are not the lifecycle; a bare verdict band still fires.
+  "partial-legend.html": `<ol><li>WRAPPED</li><li>VERIFIED</li></ol>`,
+  // A remote embed fetches its verdict at view time: blocking in both scanners.
+  "embed-only.html": `<strix-verify evidence-id="5686" proof-base="https://www.strixgov.com"></strix-verify>`,
 };
 
 // Pages that only talk about proof, and the verdict both scanners must reach.
@@ -142,6 +152,33 @@ ok(py["embed.html"].claims === true,
    "the embed-script page registers as a proof claim (otherwise the broken page is invisible)");
 ok(findings(CORPUS["embed.html"]).some((f) => f.code === "SCRIPT_HOST_BLOCKED"),
    "the embed-script page is flagged blocking");
+
+// Lifecycle vocabulary and remote verification, asserted in BOTH languages (not
+// only agreement between them): the two scanners must reach the same verdict.
+ok(!findings(CORPUS["lifecycle.html"]).some((f) => f.code === "UNEARNED_VERDICT"),
+   "lifecycle.html: Node does not read a stage legend as an unearned verdict");
+ok(!py["lifecycle.html"].codes.includes("UNEARNED_VERDICT"),
+   "lifecycle.html: Python does not read a stage legend as an unearned verdict");
+ok(findings(CORPUS["partial-legend.html"]).some((f) => f.code === "UNEARNED_VERDICT"),
+   "partial-legend.html: Node still catches a bare verdict beside a partial legend");
+ok(py["partial-legend.html"].codes.includes("UNEARNED_VERDICT"),
+   "partial-legend.html: Python still catches a bare verdict beside a partial legend");
+ok(findings(CORPUS["embed-only.html"]).some((f) => f.code === "REMOTE_VERIFICATION"),
+   "embed-only.html: Node flags a view-time remote verification as blocking");
+ok(py["embed-only.html"].codes.includes("REMOTE_VERIFICATION"),
+   "embed-only.html: Python flags a view-time remote verification as blocking");
+
+// The lifecycle stage vocabulary the rule table excuses must be strix-personal's
+// own: a stage added or renamed there must reach the scanner, not drift from it.
+// SUPPRESSED is a lifecycle state, not a stage a page lays out, so it is excluded.
+const actionStates = JSON.parse(execFileSync("python3", ["-c", `
+import sys, json
+sys.path.insert(0, ${JSON.stringify(join(HERE, "..", "..", "strix-personal", "scripts", "_vendor"))})
+from lifecycle import ActionState
+print(json.dumps([s.name for s in ActionState if s.name != "SUPPRESSED"]))
+`], { encoding: "utf8" }));
+ok(JSON.stringify(rules.lifecycle_stages) === JSON.stringify(actionStates),
+   `lifecycle_stages drifted from strix-personal's ActionState: ${JSON.stringify(rules.lifecycle_stages)} vs ${JSON.stringify(actionStates)}`);
 
 console.log(`${pass} passed, ${fail} failed`);
 process.exit(fail === 0 ? 0 : 1);

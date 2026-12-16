@@ -7,6 +7,7 @@ Browser legs are skipped (loudly) if Playwright is unavailable.
 from __future__ import annotations
 
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -83,16 +84,57 @@ with tempfile.TemporaryDirectory() as d:
                        capture_output=True, text=True)
     ok(p.returncode == 3, "refuses a page that makes no proof claim")
 
-have_browser = False
-if shutil.which("node"):
-    probe = subprocess.run(["node", "-e",
-                            "require('module').createRequire('/opt/node-tools/')('playwright');"],
-                           capture_output=True)
-    have_browser = probe.returncode == 0
+# ---- Playwright is resolved from the environment, not one fixed path --------
+# The runner used to look only in /opt/node-tools/, so a machine that installed
+# Playwright anywhere else skipped the browser legs with no way to point at it.
+# It now asks the runner itself, which reports where it looked.
+probe = subprocess.run(["node", str(RUNNER), "--check-browser"], capture_output=True, text=True)
+ok(probe.returncode in (0, 4) and probe.stdout.strip().startswith("{"),
+   "--check-browser reports availability as JSON (exit 0 available, 4 not)")
+probe_info = {}
+try:
+    probe_info = json.loads(probe.stdout)
+except ValueError:
+    pass
+
+# Where Playwright lives, as this test's own Node resolution finds it. The root
+# is the directory that holds that node_modules, so pointing the environment at
+# it must be honoured and named as the source.
+_locate = subprocess.run(
+    ["node", "-e", "process.stdout.write(require.resolve('playwright/package.json'))"],
+    capture_output=True, text=True, cwd=str(HERE))
+_pw_root = None
+if _locate.returncode == 0 and _locate.stdout.strip():
+    _pw_root = Path(_locate.stdout.strip()).parent.parent.parent
+
+if _pw_root is not None and (_pw_root / "node_modules" / "playwright").is_dir():
+    env = {**os.environ, "STRIX_PLAYWRIGHT_ROOT": str(_pw_root) + "/"}
+    p = subprocess.run(["node", str(RUNNER), "--check-browser"],
+                       capture_output=True, text=True, env=env)
+    res = json.loads(p.stdout) if p.stdout.strip().startswith("{") else {}
+    ok(p.returncode == 0 and res.get("source") == "STRIX_PLAYWRIGHT_ROOT",
+       "STRIX_PLAYWRIGHT_ROOT is consulted first and named as the source of Playwright")
+else:
+    print("SKIP: could not locate a Playwright install — the root-override leg did not run",
+          file=sys.stderr)
+
+# A root that does not hold Playwright is listed as tried, and is never credited.
+env = {**os.environ, "STRIX_PLAYWRIGHT_ROOT": "/strix-no-such-playwright-root/"}
+p = subprocess.run(["node", str(RUNNER), "--check-browser"], capture_output=True, text=True, env=env)
+res = json.loads(p.stdout) if p.stdout.strip().startswith("{") else {}
+ok("STRIX_PLAYWRIGHT_ROOT" in res.get("tried", []),
+   "a root that does not hold Playwright is listed as tried")
+ok(res.get("source") != "STRIX_PLAYWRIGHT_ROOT",
+   "a root that does not hold Playwright is never credited as the source")
+
+have_browser = probe.returncode == 0 and probe_info.get("available") is True
 
 if not have_browser:
     SKIP += 1
-    print("SKIP: no Playwright — the browser legs did not run", file=sys.stderr)
+    looked = ", ".join(probe_info.get("tried", [])) or "(the runner could not report)"
+    print("SKIP: no Playwright — the browser legs did not run. "
+          f"Looked in: {looked}. Set STRIX_PLAYWRIGHT_ROOT to a directory whose node_modules holds "
+          "playwright.", file=sys.stderr)
 else:
     # ---- a page with no inlined bundles cannot be tamper-tested -------------
     with tempfile.TemporaryDirectory() as d:

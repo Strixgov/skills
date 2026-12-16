@@ -19,27 +19,80 @@
  *
  * Exit: 0 cycle completed (read "passed") · 3 page not testable · 4 no browser.
  */
-import { readFileSync, writeFileSync, mkdtempSync, rmSync } from "node:fs";
+import { readFileSync, writeFileSync, mkdtempSync, rmSync, realpathSync } from "node:fs";
 import { createRequire } from "node:module";
 import { createHash } from "node:crypto";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { join, resolve, dirname, sep } from "node:path";
 
-const file = resolve(process.argv[2] ?? "");
 const out = (o, code) => { console.log(JSON.stringify(o, null, 2)); process.exit(code); };
 
-let chromium;
-try {
-  ({ chromium } = createRequire("/opt/node-tools/")("playwright"));
-} catch {
-  try { ({ chromium } = createRequire(process.cwd() + "/")("playwright")); }
-  catch {
-    out({ passed: false, reason: "no_browser",
-          detail: "Playwright is not available, so the page's own check could not be run. " +
-                  "Nothing was recorded: re-verifying the signature another way would be a " +
-                  "different claim from the one this signal makes." }, 4);
+const realOrNull = (p) => { try { return realpathSync(p); } catch { return null; } };
+
+/** node_modules directories a lookup from `root` may legitimately use: the root's own and its ancestors'. */
+function ancestorModules(root) {
+  const dirs = [];
+  let d = resolve(root);
+  for (;;) {
+    dirs.push(join(d, "node_modules"));
+    const up = dirname(d);
+    if (up === d) break;
+    d = up;
   }
+  return dirs.map(realOrNull).filter(Boolean);
 }
+
+/**
+ * Find Playwright, and report where it looked. Order: a root the operator names
+ * (STRIX_PLAYWRIGHT_ROOT), the current directory, then /opt/node-tools, where this
+ * sandbox provisions it. A candidate counts only when Playwright resolves inside
+ * that root's own node_modules chain: a global or NODE_PATH copy must not be
+ * credited to a root that does not hold it, or the report names the wrong source.
+ */
+function resolvePlaywright(env = process.env, cwd = process.cwd()) {
+  const candidates = [];
+  if (env.STRIX_PLAYWRIGHT_ROOT) candidates.push(["STRIX_PLAYWRIGHT_ROOT", env.STRIX_PLAYWRIGHT_ROOT]);
+  candidates.push(["the current directory", cwd]);
+  candidates.push(["/opt/node-tools", "/opt/node-tools"]);
+  const tried = [];
+  for (const [label, root] of candidates) {
+    try {
+      const req = createRequire(root.endsWith("/") ? root : root + "/");
+      const where = realOrNull(req.resolve("playwright"));
+      const inScope = where !== null && ancestorModules(root).some((d) => where.startsWith(d + sep));
+      if (!inScope) { tried.push(label); continue; }
+      const mod = req("playwright");
+      if (typeof mod?.chromium?.launch === "function") {
+        return { chromium: mod.chromium, source: label, resolved: where, tried };
+      }
+      tried.push(label);
+    } catch {
+      tried.push(label);
+    }
+  }
+  return { chromium: null, source: null, resolved: null, tried };
+}
+
+// The probe the test suite uses to decide whether the browser legs can run. It
+// names the source it found, or every place it looked, so a skip says why.
+if (process.argv[2] === "--check-browser") {
+  const pw = resolvePlaywright();
+  if (pw.chromium) out({ available: true, source: pw.source, resolved: pw.resolved, tried: pw.tried }, 0);
+  out({ available: false, tried: pw.tried,
+        detail: "Playwright was not found in any place above. Install it, or set " +
+                "STRIX_PLAYWRIGHT_ROOT to a directory whose node_modules holds playwright." }, 4);
+}
+
+const file = resolve(process.argv[2] ?? "");
+const pw = resolvePlaywright();
+if (!pw.chromium) {
+  out({ passed: false, reason: "no_browser", tried: pw.tried,
+        detail: "Playwright is not available, so the page's own check could not be run. Looked in: " +
+                pw.tried.join("; ") + ". Set STRIX_PLAYWRIGHT_ROOT to fix it. Nothing was recorded: " +
+                "re-verifying the signature another way would be a different claim from the one " +
+                "this signal makes." }, 4);
+}
+const { chromium } = pw;
 
 const html = readFileSync(file, "utf8");
 const sha = createHash("sha256").update(html).digest("hex");
@@ -49,7 +102,8 @@ const m = html.match(/<script type="application\/json" id="strix-evidence-bundle
 if (!m) {
   out({ passed: false, reason: "no_inlined_bundles",
         detail: "The page inlines no evidence bundles, so a tamper run cannot prove its check " +
-                "rejects altered bytes. Render it with strix-proof-room first." }, 3);
+                "rejects altered bytes. Apply the self-verification control first: strix-govern-artifact " +
+                "<page> --out <file> inlines the signed records, then tamper-test that file." }, 3);
 }
 
 const DIR = mkdtempSync(join(tmpdir(), "strix-tamper-"));

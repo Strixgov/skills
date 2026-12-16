@@ -19,6 +19,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent / "_artifact"))
 
 import action_scanner  # noqa: E402  (vendored)
 import claim_scanner  # noqa: E402  (artifact pages)
+import coverage_figures  # noqa: E402  (empty-scan coverage is not 100%)
 import signals  # noqa: E402  (vendored)
 from lifecycle import (  # noqa: E402  (vendored)
     _PROGRESSION,
@@ -64,7 +65,8 @@ def main(argv: list[str] | None = None) -> int:
             "schema": "strix_personal.status/v1",
             **({"kind_legend": claim_scanner.KIND_LEGEND} if claim_scanner.has_claims(candidates) else {}),
             "total": report.total,
-            "coverage": report.coverage(),
+            "coverage": coverage_figures.coverage_value(report),
+            "coverage_applicable": coverage_figures.coverage_applicable(report),
             "governed": report.governed_count(),
             "by_state": states,
             "signals": {
@@ -86,7 +88,7 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     print("\U0001f512 Strix Personal — lifecycle status")
-    print(report.headline())
+    print(coverage_figures.headline(report))
     print("")
     if claim_scanner.has_claims(candidates):
         n = sum(1 for c in candidates if c.kind == claim_scanner.KIND)
