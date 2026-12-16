@@ -114,6 +114,7 @@ python3 "$PERSONAL/scripts/strix_status.py" --root ./artifacts
 | `SCRIPT_HOST_BLOCKED`, `RUNTIME_FETCH_BLOCKED` | `govern_artifact.mjs` already closes these, in place. If one survives, report it; do **not** re-render the page (§5) |
 | `NODE_BUILTIN_IMPORT` | `@strixgov/verifier` is Node-only; in a browser call `crypto.subtle.verify` directly |
 | `UNEARNED_VERDICT` | run the check in the page, **or** delete the verdict and say what was not checked |
+| `NO_CHECK_PRESENT` | the page presents proof but has no check that runs in the reader's browser. `govern_artifact.mjs` does not add one: it upgrades only a page that already embeds a verdict. Add a check over the signed bytes, or remove the claim |
 | `CHECK_WITHOUT_BYTES` | inline the bytes the check runs over |
 | `SCOPE_NOT_STATED`, `NO_INDEPENDENT_PATH` | add the limit of the claim, and the canonical URL + `npx` command |
 | `SECRET_IN_PAGE`, `PRIVATE_SCALAR_IN_PAGE` | **stop — see §5** |
@@ -204,17 +205,25 @@ State these when they apply rather than working around them.
   made one. What counts as running code: inline `<script>` of an executable
   type, and `on*` handler attributes. What does not: `<code>`, `<pre>`, `<kbd>`,
   `<samp>`, `<script type="text/plain">`, and ordinary prose. A verdict counts
-  only when it is the point of the text node it sits in — a band saying
-  `VERIFIED`, not the word inside a sentence about verdicts.
+  only when it is uppercase and is the point of the text node it sits in: a band
+  saying `VERIFIED`. Lowercase wording such as "Deadlines not fully verified", and
+  a title-case "Verified" tile, are not claims. Neither is the word inside a sentence
+  about verdicts.
   Two deliberate exceptions, both one-way: the credential and private-key rules
   read the **whole page**, because publishing publishes every byte and a key
-  pasted into a paragraph is just as leaked; and `proof_claim` also counts a
-  visible verdict band, so a page asserting `VERIFIED` with nothing behind it
-  stays governable instead of being waved through as "not a proof page".
+  pasted into a paragraph is just as leaked; and a visible uppercase verdict band
+  still counts as a proof claim, so a page asserting `VERIFIED` with nothing behind
+  it stays governable instead of being waved through as "not a proof page".
+  A claim with no check is blocked with `NO_CHECK_PRESENT`. It is never governed.
   This means a scan can now say **this page makes no proof claim** — that is an
   answer, not a clean bill of health. Report it as `not a proof page`, never as
   governed, and do not count it in coverage.
 - **`wrapped` is the static ceiling.** No scan can place a page past it.
+- **`governed` is not "no blocking finding".** In the scan JSON it is true only for a
+  page that makes a claim, carries a check that runs in the page, and has no blocking
+  finding. A page that makes no claim is never governed, and `check_present` says
+  whether a check is in the code. Before 0.5.3 `governed` was just "no blocking
+  finding", which read the Command, Watchtower and Governance pages as governed.
 
 ---
 

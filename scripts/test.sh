@@ -35,7 +35,10 @@ run "proof-room / renderer"        plugins/strix-proof-room node tests/test_rend
 run "proof-room / artifact-scan"   plugins/strix-proof-room node tests/test_artifact_scan.mjs
 run "proof-room / rules-parity"    plugins/strix-proof-room node tests/test_rules_parity.mjs
 run "proof-room / govern"          plugins/strix-proof-room node tests/test_govern.mjs
+run "proof-room / verdict-wording" plugins/strix-proof-room node tests/test_verdict_wording.mjs
 run "personal / claim-lifecycle"   plugins/strix-personal   python3 tests/test_claim_lifecycle.py
+run "personal / verdict-wording"   plugins/strix-personal   python3 tests/test_verdict_wording.py
+run "personal / isolated-imports"  plugins/strix-personal   python3 tests/test_isolated_imports.py
 run "personal / page-tamper"       plugins/strix-personal   python3 tests/test_page_tamper.py
 run "personal / zero-coverage"     plugins/strix-personal   python3 tests/test_zero_findings_coverage.py
 run "siem / preflight"             plugins/strix-siem       node tests/test_preflight.mjs

@@ -70,6 +70,7 @@ report.diagnosis = before.map((f) => ({ code: f.code, severity: f.severity, deta
 // crypto.subtle.verify was reported as already carrying a check it never had.
 if (!claimsProof(html)) {
   report.outcome = "not_a_proof_page";
+  report.control = { applied: false, reason: "the page makes no proof claim, so there is no control to apply" };
   report.unchecked.push("nothing — this page makes no proof claim, so there is no control to apply");
   emit(0);
 }
@@ -83,7 +84,10 @@ const blocking = before.filter((f) => f.severity === "blocking");
 let working = src;
 
 if (blocking.length === 0) {
-  report.control = { applied: false, reason: "no blocking gap — the page already carries a check that can run here" };
+  // Reached only for a page that makes a claim: NO_CHECK_PRESENT blocks any claim
+  // with no check, so a clean page here carries a check. The text says what was
+  // observed, not what the browser will do with it: the tamper run decides that.
+  report.control = { applied: false, reason: "no blocking gap — the page carries a check that runs in the reader's browser; the tamper run decides whether it holds" };
 } else if (actionableEmbeds === 0) {
   // The gap is real but not one this tool can close without rewriting someone
   // else's page. Name it and stop rather than guess.

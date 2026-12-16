@@ -1,6 +1,6 @@
 {
   "schema": "strix.artifact_claim_rules/v1",
-  "version": 4,
+  "version": 5,
   "comment": [
     "The single source of truth for what makes a published page's proof unsound.",
     "Two scanners execute this table: strix-proof-room/scripts/artifact_scan.mjs (Node)",
@@ -29,7 +29,8 @@
     "Segments are matched one at a time, never concatenated, so text cannot borrow context from a neighbour it does not touch.",
     "v3 adds two rules. REMOTE_VERIFICATION: a <strix-verify> embed in markup fetches its verdict from a proof host when the page is VIEWED. That is the same silent failure as RUNTIME_FETCH_BLOCKED - the host blocks it and no verdict ever arrives - so it blocks governance, and the governor's control inlines the signed records to close it.",
     "lifecycle_stages + lifecycle_label: a standalone prose node that is exactly a lifecycle stage name (optionally 'Reached', and optionally a count followed by one of a closed set of nouns: action points, points, candidates, items) is the page's VOCABULARY, not a verdict about itself. It is excused from UNEARNED_VERDICT only when the page lays out EVERY stage: two stage names are not a lifecycle, so they excuse nothing. Known limit: the scanner reads text, not layout, so a page that lays out the full legend and also states a bare VERIFIED elsewhere is not caught by this rule. proof_claim is deliberately NOT excused, so such a page is still an action point.",
-    "v4: a page lays out the lifecycle EITHER as six standalone labels OR as one run of prose that names all six stages in order. A run is what a reader sees as one piece of text: consecutive prose joined across the inline tags in run_inline_tags, broken by any block element (a heading, paragraph, cell or list item) and by quoted material. This is how a lifecycle stated as one heading sentence is recognised, including when its last stage is highlighted in its own element. Every UNEARNED_VERDICT finding names the text it matched and its line, so a reviewer sees the word that fired rather than a generic sentence. Known limit: a page that lays out the full lifecycle and also states a bare VERIFIED elsewhere is not caught by this rule, whichever form the layout takes."
+    "v4: a page lays out the lifecycle EITHER as six standalone labels OR as one run of prose that names all six stages in order. A run is what a reader sees as one piece of text: consecutive prose joined across the inline tags in run_inline_tags, broken by any block element (a heading, paragraph, cell or list item) and by quoted material. This is how a lifecycle stated as one heading sentence is recognised, including when its last stage is highlighted in its own element. Every UNEARNED_VERDICT finding names the text it matched and its line, so a reviewer sees the word that fired rather than a generic sentence. Known limit: a page that lays out the full lifecycle and also states a bare VERIFIED elsewhere is not caught by this rule, whichever form the layout takes.",
+    "v5 changes two things. (1) Verdict words are case-sensitive and match only as a prose assertion. Before v5 proof_claim matched 'verified' in any case, so filing-deadline wording and a 'Verified' tile were read as proof claims, and a page carrying them was reported governed. A verdict now counts as a claim only through verdict_asserted, uppercase, and never through an identifier. (2) NO_CHECK_PRESENT (blocking): a page that claims proof but carries no verification check cannot be WRAPPED. It fires only when no other blocking finding does, so one absence never produces two findings. The governed state is: a claim, a check that runs in the page, and no blocking finding."
   ],
   "script_hosts_allowed": [
     "cdnjs.cloudflare.com",
@@ -80,6 +81,14 @@
       "type": "structural",
       "detail": "a <strix-verify> embed fetches its verdict from a proof host when the page is viewed",
       "remedy": "The fetch is the part an artifact host can block, and then no verdict arrives. Inline the signed records so the check runs in the reader's browser: strix-govern-artifact does this for an existing page and leaves everything else alone."
+    },
+    {
+      "code": "NO_CHECK_PRESENT",
+      "severity": "blocking",
+      "lifecycle": "blocks_governance",
+      "type": "structural",
+      "detail": "the page makes a proof claim but carries no check that runs in the reader's browser",
+      "remedy": "A page that presents proof with nothing that checks it leaves the reader to take the claim on trust. Add a check that runs in the page over the signed bytes it presents, or remove the claim. strix-govern-artifact only upgrades a page that already embeds a verdict, so it will not add a check to this one."
     },
     {
       "code": "NODE_BUILTIN_IMPORT",
@@ -150,7 +159,7 @@
     "jwk_private_scalar": "[\"']d[\"']\\s*:",
     "jwk_ed25519": "Ed25519|OKP",
     "fetch_context": "\\b(fetch|XMLHttpRequest|\\.open|WebSocket|axios|EventSource)\\b",
-    "proof_claim": "crypto\\.subtle\\.verify|subtle\\.verify|\\bverifyAsync\\b|\\bed25519\\.verify\\b|\\b(VERIFIED|SIGNATURE VALID|PROOF VERIFIED)\\b|recordCanonicalJson|signedBytes|canonicalJson|<strix-verify|proof-base|@strixgov/verifier|/api/public/proof/",
+    "proof_claim": "crypto\\.subtle\\.verify|subtle\\.verify|\\bverifyAsync\\b|\\bed25519\\.verify\\b|recordCanonicalJson|signedBytes|canonicalJson|<strix-verify|proof-base|@strixgov/verifier|/api/public/proof/",
     "embed_remote": "<strix-verify\\b",
     "lifecycle_label": "^(?:Reached\\s+)?(DETECTED|WRAPPABLE|WRAPPED|TESTED|ENFORCED|VERIFIED)(?:[:\\s(]+[0-9][0-9 of()]*(?:\\s+(?:action\\s+points?|points?|candidates?|items?))?)?\\.?$"
   },

@@ -85,11 +85,23 @@ const CORPUS = {
   "lifecycle-short-band.html": `<h2>Governance lifecycle: DETECTED -&gt; WRAPPABLE -&gt; WRAPPED -&gt; TESTED -&gt; ENFORCED</h2>\n<p class="verdict">VERIFIED</p>`,
   // A remote embed fetches its verdict at view time: blocking in both scanners.
   "embed-only.html": `<strix-verify evidence-id="5686" proof-base="https://www.strixgov.com"></strix-verify>`,
+  // Verdict-like wording with no check: the Command, Watchtower and Governance
+  // views. "verified" in lowercase, and a title-case tile, are not proof claims.
+  "wording-command.html": `<h1>Command</h1><p>Deadlines not fully verified. Confirm each date.</p>` +
+    `<div class="tile"><span>Verified</span><strong>0</strong></div>`,
+  "wording-watchtower.html": `<h1>Watchtower</h1><ul><li>Deadlines not fully verified</li><li>Filings count as verified</li></ul>`,
+  "wording-governance.html": `<div class="tile"><span>Verified</span><b>0</b></div>` +
+    `<p>Controls count as verified only after a tamper run has passed.</p>`,
+  // A claim (signed records inlined) with no check: NO_CHECK_PRESENT in both.
+  "claim-no-check.html": `<script type="application/json" id="strix-evidence-bundles">` +
+    `[{"recordCanonicalJson":"{}","signature":"AA"}]</script><p>Signed records below.</p>`,
 };
 
 // Pages that only talk about proof, and the verdict both scanners must reach.
+// The wording pages belong here too: verdict-like text is not a proof claim.
 const DOCUMENTATION = ["doc-prose.html", "doc-raw.html", "doc-token.html",
-                       "doc-url.html", "doc-quoted-embed.html"];
+                       "doc-url.html", "doc-quoted-embed.html",
+                       "wording-command.html", "wording-watchtower.html", "wording-governance.html"];
 for (const [name, html] of Object.entries(CORPUS)) writeFileSync(join(DIR, name), html);
 
 const py = JSON.parse(execFileSync("python3", ["-c", `
