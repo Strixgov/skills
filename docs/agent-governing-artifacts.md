@@ -113,7 +113,8 @@ python3 "$PERSONAL/scripts/strix_status.py" --root ./artifacts
 |---|---|
 | `SCRIPT_HOST_BLOCKED`, `RUNTIME_FETCH_BLOCKED` | `govern_artifact.mjs` already closes these, in place. If one survives, report it; do **not** re-render the page (§5) |
 | `NODE_BUILTIN_IMPORT` | `@strixgov/verifier` is Node-only; in a browser call `crypto.subtle.verify` directly |
-| `UNEARNED_VERDICT` | run the check in the page, **or** delete the verdict and say what was not checked |
+| `UNEARNED_VERDICT` | run the check in the page, **or** delete the verdict and say what was not checked. The finding names the text it matched. A lifecycle stage label (a chip row ending in `VERIFIED`, or `Reached VERIFIED`) is not a verdict and does not fire it |
+| `EMBED_WITHOUT_CHECK` | `govern_artifact.mjs` inlines the signed bytes and the in-browser check, in place, when the embed has an evidence id. Without one, the gap cannot be closed mechanically and says so |
 | `CHECK_WITHOUT_BYTES` | inline the bytes the check runs over |
 | `SCOPE_NOT_STATED`, `NO_INDEPENDENT_PATH` | add the limit of the claim, and the canonical URL + `npx` command |
 | `SECRET_IN_PAGE`, `PRIVATE_SCALAR_IN_PAGE` | **stop — see §5** |

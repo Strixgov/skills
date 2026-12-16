@@ -34,7 +34,12 @@ This command reads the page and reports what will break before you publish it.
    - `NODE_BUILTIN_IMPORT` → `@strixgov/verifier` is Node-only (it imports
      `node:crypto`). In a browser, call `crypto.subtle.verify` directly.
    - `UNEARNED_VERDICT` → either run the check in the page or state what was
-     not checked. Do not let a static word stand in for a signature.
+     not checked. Do not let a static word stand in for a signature. The finding
+     names the text it matched; a stage label such as a chip row ending in
+     `VERIFIED` is a lifecycle position, not a verdict, and is not flagged.
+   - `EMBED_WITHOUT_CHECK` → the page points at a `<strix-verify>` and carries no
+     check of its own. Run `/strix-govern-artifact`, which inlines the signed
+     bytes and the check when the embed has an evidence id.
    - `SECRET_IN_PAGE` / `PRIVATE_SCALAR_IN_PAGE` → **stop.** Publishing the
      artifact publishes the credential. Remove it and rotate it. Do not publish
      and clean up afterwards; a published key is a compromised key.

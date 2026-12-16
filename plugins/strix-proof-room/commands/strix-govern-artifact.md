@@ -63,6 +63,11 @@ from a host that will block it. It is applied *surgically* — the embed and the
 remote script are replaced, and every other byte of the customer's page is left
 alone. It is not a re-render, and it must never become one.
 
+It applies to a page whose proof is a `<strix-verify>` embed with an evidence id,
+when that embed depends on a blocked script or carries no check of its own. A
+page with an embed and no evidence id has nothing the control can inline, so the
+gap is reported as one that cannot be closed mechanically.
+
 ## Hard rules
 
 1. **Never hand-edit a page to improve the report.** If the tool refuses, the
