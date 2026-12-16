@@ -172,5 +172,20 @@ const REMOTE_PAGE = `<!DOCTYPE html>
   ok(r.__untouched === true, "the source page is left alone; the upgraded copy goes to a new file");
 }
 
+// ---- an embed with no evidence id is a gap, reported as one ------------------
+// The control has nothing to inline without an evidence id. It must not be
+// called and then fail with a hidden message: that reads as a broken control,
+// not as a gap this tool cannot close.
+{
+  const r = run("noid.html",
+    `<html><body><h1>Record</h1><strix-verify proof-base="https://www.strixgov.com"></strix-verify></body></html>`);
+  ok(r.outcome === "gap_remains", `an embed with no evidence id is gap_remains (got ${r.outcome})`);
+  ok(r.__code === 1, "a gap that remains exits 1");
+  ok(r.control?.applied === false && /cannot be closed mechanically/.test(r.control?.reason ?? ""),
+     `the control says the gap cannot be closed mechanically (got ${JSON.stringify(r.control)})`);
+  ok(r.outcome !== "control_failed", "the control is not called for an embed it cannot act on");
+  ok(r.__untouched, "the page is not modified");
+}
+
 console.log(`${pass} passed, ${fail} failed`);
 process.exit(fail === 0 ? 0 : 1);
