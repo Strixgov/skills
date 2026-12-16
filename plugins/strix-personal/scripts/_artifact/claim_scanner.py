@@ -355,6 +355,10 @@ def scan_page(html: str, rules: dict | None = None) -> list[Finding]:
                                  f'Matched text: "{_clip(verdict)}"')
     if checks and not _matches_in(reg, rules, "signed_bytes_present"):
         fire("CHECK_WITHOUT_BYTES")
+    # An embed is a claim the page does not carry out. Without its own check, the
+    # verdict depends on a remote script the host may block. See rule table v4.
+    if _matches_in(reg, rules, "embed_element") and not checks:
+        fire("EMBED_WITHOUT_CHECK")
 
     # ---- structural: publishing an artifact publishes everything in it -----
     # Scoped to the whole document ON PURPOSE. Publishing a page publishes every

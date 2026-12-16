@@ -73,6 +73,12 @@ const CORPUS = {
     + `<div class="tile"><span>Reached VERIFIED</span><b>0</b></div>`
     + `<table><tr><td><span>DETECTED</span></td><td><span>WRAPPABLE</span></td><td><span>WRAPPED</span></td>`
     + `<td><span>TESTED</span></td><td><span>ENFORCED</span></td><td><span>VERIFIED</span></td></tr></table>`,
+  // An embed that carries no check of its own (rule table v4). Both scanners
+  // must call it a gap, and must not call an embed that carries its own check
+  // a gap: the embed alone is the problem, not the element.
+  "embed-only.html": `<strix-verify evidence-id="5686" proof-base="https://www.strixgov.com"></strix-verify>`,
+  "embed-checked.html": `<strix-verify evidence-id="5686" proof-base="https://www.strixgov.com"></strix-verify>`
+    + `<script>crypto.subtle.verify("Ed25519",k,s,b);var x={recordCanonicalJson:"{}"};</script>`,
   // The genuine case the exemption must not swallow: a bare band with no check.
   "band.html": `<h1>VERIFIED</h1>`,
 };
@@ -145,6 +151,17 @@ import claim_scanner as c
 print(json.dumps(c._claims_proof(open(${JSON.stringify(join(DIR, "longtag.html"))}).read(), c.load_rules())))
 `], { encoding: "utf8" }));
 ok(pyLong === true, "a long <strix-verify> tag still registers as a proof claim (Python)");
+
+for (const name of ["embed-only.html"]) {
+  ok(findings(CORPUS[name]).some((f) => f.code === "EMBED_WITHOUT_CHECK"),
+     `${name}: Node names the missing check (EMBED_WITHOUT_CHECK)`);
+  ok(py[name].codes.includes("EMBED_WITHOUT_CHECK"),
+     `${name}: Python names the missing check (EMBED_WITHOUT_CHECK)`);
+}
+ok(!findings(CORPUS["embed-checked.html"]).some((f) => f.code === "EMBED_WITHOUT_CHECK"),
+   "an embed that carries its own check is not an EMBED_WITHOUT_CHECK gap (Node)");
+ok(!py["embed-checked.html"].codes.includes("EMBED_WITHOUT_CHECK"),
+   "an embed that carries its own check is not an EMBED_WITHOUT_CHECK gap (Python)");
 
 // A bare verdict band with no check is a verdict in BOTH languages. Pinned here
 // because it is the case a stage-label exemption could most easily swallow.

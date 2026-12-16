@@ -1,6 +1,6 @@
 {
   "schema": "strix.artifact_claim_rules/v1",
-  "version": 3,
+  "version": 4,
   "comment": [
     "The single source of truth for what makes a published page's proof unsound.",
     "Two scanners execute this table: strix-proof-room/scripts/artifact_scan.mjs (Node)",
@@ -28,7 +28,9 @@
     "  document     every region; used for the negative checks, where matching more widely means accusing less",
     "Segments are matched one at a time, never concatenated, so text cannot borrow context from a neighbour it does not touch.",
     "",
-    "v3 adds LIFECYCLE STAGE LABELS. A page that shows Strix's own action lifecycle (DETECTED to VERIFIED) prints those words as labels, not verdicts: a row of stage chips whose last chip reads VERIFIED, a tile reading 'Reached VERIFIED', a heading ending in the same word. Those are not verdicts, so an UNEARNED_VERDICT or proof_claim match on them is ignored. A stage label is either (a) a 'Reached' or 'Stage' verb followed by a stage word, as a whole text node, or (b) a stage word that belongs to a run of at least lifecycle_run_min_stages stage words in document order, where the run is broken by any ordinary prose. The rule is LOCAL: a legend elsewhere on the page does not excuse a verdict band that stands apart from it. Limit: a bare verdict band placed directly after a stage row is indistinguishable from a chip, and is read as a stage label; the scanner reads text, not intent."
+    "v3 adds LIFECYCLE STAGE LABELS. A page that shows Strix's own action lifecycle (DETECTED to VERIFIED) prints those words as labels, not verdicts: a row of stage chips whose last chip reads VERIFIED, a tile reading 'Reached VERIFIED', a heading ending in the same word. Those are not verdicts, so an UNEARNED_VERDICT or proof_claim match on them is ignored. A stage label is either (a) a 'Reached' or 'Stage' verb followed by a stage word, as a whole text node, or (b) a stage word that belongs to a run of at least lifecycle_run_min_stages stage words in document order, where the run is broken by any ordinary prose. The rule is LOCAL: a legend elsewhere on the page does not excuse a verdict band that stands apart from it. Limit: a bare verdict band placed directly after a stage row is indistinguishable from a chip, and is read as a stage label; the scanner reads text, not intent.",
+    "",
+    "v4 adds EMBED_WITHOUT_CHECK. A <strix-verify> element makes a proof claim, but it shows a verdict only if a script loads and runs it, and an artifact host can block that script silently. A page that carries an embed and no check of its own (no in-page verification) is therefore a blocking gap, and the governor can close it by inlining the signed bytes. <strix-verify> is deliberately NOT verification_present: an embed proves nothing by existing."
   ],
   "script_hosts_allowed": [
     "cdnjs.cloudflare.com",
@@ -90,6 +92,14 @@
       "remedy": "A static VERIFIED is a claim about a claim. Either run the check in the page, or say what was not checked and link to where it can be."
     },
     {
+      "code": "EMBED_WITHOUT_CHECK",
+      "severity": "blocking",
+      "lifecycle": "blocks_governance",
+      "type": "structural",
+      "detail": "the page makes a proof claim through <strix-verify> and carries no check of its own",
+      "remedy": "A <strix-verify> element shows a verdict only if a script loads and runs it, and an artifact host can block that script silently. Nothing in this page checks the record in the reader's browser. Inline the signed bytes and an in-browser check: strix-govern-artifact does this for a page with <strix-verify> elements, when the evidence id is present."
+    },
+    {
       "code": "SECRET_IN_PAGE",
       "severity": "blocking",
       "lifecycle": "blocks_governance",
@@ -135,6 +145,7 @@
   "detectors": {
     "verification_present": "crypto\\.subtle\\.verify|subtle\\.verify|\\bverifyAsync\\b|\\bed25519\\.verify\\b",
     "verdict_asserted": "\\b(VERIFIED|SIGNATURE VALID|PROOF VERIFIED)\\b",
+    "embed_element": "<strix-verify\\b",
     "signed_bytes_present": "recordCanonicalJson|signedBytes|canonicalJson",
     "scope_stated": "does not mean.*executed",
     "independent_path": "npx |@strixgov/verifier",
@@ -172,6 +183,9 @@
     ],
     "verdict_asserted": [
       "prose_standalone"
+    ],
+    "embed_element": [
+      "markup"
     ],
     "signed_bytes_present": [
       "script_exec",

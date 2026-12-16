@@ -192,6 +192,9 @@ export function findings(html) {
     fire("UNEARNED_VERDICT", `${byCode.get("UNEARNED_VERDICT").detail}. Matched text: "${clip(verdict)}"`);
   }
   if (checks && !matchesIn(reg, "signed_bytes_present")) fire("CHECK_WITHOUT_BYTES");
+  // An embed is a claim the page does not carry out. Without its own check, the
+  // verdict depends on a remote script the host may block. See rule table v4.
+  if (matchesIn(reg, "embed_element") && !checks) fire("EMBED_WITHOUT_CHECK");
 
   // ---- structural: publishing an artifact publishes everything in it -------
   // Scoped to the whole document ON PURPOSE. Publishing a page publishes every

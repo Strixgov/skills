@@ -2,7 +2,7 @@
 /** Pins the one-sentence governance pass and the surgical upgrade.
  *  Run: node tests/test_govern.mjs */
 import { execFileSync } from "node:child_process";
-import { readFileSync, writeFileSync, mkdtempSync, readdirSync } from "node:fs";
+import { readFileSync, writeFileSync, mkdtempSync, readdirSync, mkdirSync, existsSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
@@ -12,7 +12,7 @@ import { findEmbeds, assertCanonical, upgrade } from "../scripts/upgrade_page.mj
 const HERE = dirname(fileURLToPath(import.meta.url));
 const GOVERN = join(HERE, "..", "scripts", "govern_artifact.mjs");
 const DIR = mkdtempSync(join(tmpdir(), "strix-gov-t-"));
-let pass = 0, fail = 0;
+let pass = 0, fail = 0, SKIP = 0;
 const ok = (c, m) => { if (c) pass++; else { fail++; console.error("FAIL: " + m); } };
 const throws = (fn, re, m) => {
   try { fn(); fail++; console.error("FAIL (no throw): " + m); }
@@ -97,7 +97,90 @@ ok(liar.control.applied === false && /cannot be closed mechanically/.test(liar.c
 
 const dry = run("dry.html", PAGE, ["--dry-run"]);
 ok(dry.outcome === "dry_run" && dry.__untouched, "--dry-run diagnoses and changes nothing");
-ok(dry.scan_before.blocking === 1, "--dry-run still reports the gap");
+// PAGE has two distinct gaps: its embed script comes from a host an artifact
+// refuses (SCRIPT_HOST_BLOCKED), and the page carries no check of its own
+// (EMBED_WITHOUT_CHECK). Both are real, so both are reported.
+ok(dry.scan_before.blocking === 2, "--dry-run reports both gaps: the blocked script and the missing check");
+
+// ---- an embed that verifies only by fetching is a gap, not a governed page ----
+// The page a Strix customer would actually publish: an evidence id, a proof
+// base, and NO script and NO check. The scanner used to call it governed
+// (zero blocking findings), and the governor then declined on that basis
+// ("already carries a check that can run here"). Both statements are false:
+// the page carries no check at all, so the control must apply.
+const EMBED_ONLY = `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
+<title>Refund Authorisation Record</title></head><body>
+  <h1>Refund Authorisation Record</h1>
+  <p>This page displays a signed Strix execution record and checks it in your browser.</p>
+  <strix-verify evidence-id="5686" proof-base="https://www.strixgov.com"></strix-verify>
+</body></html>`;
+{
+  const r = run("embed-only.html", EMBED_ONLY, ["--dry-run"]);
+  ok(r.outcome === "dry_run", `an embed-only page is a gap the governor can act on (got ${r.outcome})`);
+  ok(r.scan_before.blocking === 1, "an embed-only page has exactly one blocking gap");
+  ok(r.diagnosis.some((d) => d.code === "EMBED_WITHOUT_CHECK"),
+     "the gap is named: the page makes a proof claim and carries no check");
+  ok(!/already carries a check/.test(JSON.stringify(r.control)),
+     "the governor no longer claims an embed-only page already carries a check");
+  ok(r.__untouched, "--dry-run still touches nothing");
+}
+
+// ---- end to end: the control applies, with a real Ed25519 bundle -------------
+// The bundle is signed for real here, so the in-page check can verify it. No
+// network: the bundle comes from --bundle-dir, which is how an offline reader
+// would supply it.
+import { generateKeyPairSync, sign as edSign } from "node:crypto";
+{
+  const { privateKey, publicKey } = generateKeyPairSync("ed25519");
+  const jwk = publicKey.export({ format: "jwk" });
+  // evidenceId is NUMERIC, as it is on the Academy records the embed names.
+  // The tamper run flips a digit after "evidenceId": — a string id has none to
+  // flip, and is refused as could_not_tamper rather than tested.
+  const recordCanonicalJson = JSON.stringify({
+    evidenceId: 5686, capabilityId: "refund.issue", action: "refund",
+    actorId: "agent-test", createdAt: "2026-12-01T00:00:00Z", environment: "test", tenantId: "t-test",
+  });
+  const signature = edSign(null, Buffer.from(recordCanonicalJson), privateKey).toString("base64url");
+  const bundle = { bundleVersion: 1, evidenceId: "5686", recordCanonicalJson, signature,
+    signatureAlgorithm: "Ed25519", signingKeyId: "strix-test-1",
+    publicKey: { kty: "OKP", crv: "Ed25519", x: jwk.x } };
+  const bdir = join(DIR, "bundles");
+  mkdirSync(bdir, { recursive: true });
+  writeFileSync(join(bdir, "5686.json"), JSON.stringify(bundle));
+
+  const f = join(DIR, "embed-applied.html");
+  writeFileSync(f, EMBED_ONLY);
+  const dest = join(DIR, "embed-applied.governed.html");
+  let out, code = 0;
+  try { out = execFileSync("node", [GOVERN, f, "--out", dest, "--bundle-dir", bdir, "--json"], { encoding: "utf8" }); }
+  catch (e) { out = e.stdout; code = e.status; }
+  const r = JSON.parse(out);
+  ok(r.control?.applied === true, `the control applies to an embed-only page (control: ${JSON.stringify(r.control)})`);
+  ok(r.scan_after?.blocking === 0, "the re-scan of the governed page has no blocking gap");
+  const written = existsSync(dest) ? readFileSync(dest, "utf8") : "";
+  ok(written !== "" && !/<strix-verify\b/i.test(written),
+     "the written page no longer depends on a <strix-verify> element");
+  ok(/crypto\.subtle\.verify/.test(written) && written.includes("recordCanonicalJson"),
+     "the written page carries its own signed bytes and the in-browser check");
+  ok(readFileSync(f, "utf8") === EMBED_ONLY, "the input page is never edited in place");
+  ok(r.evidence && r.evidence.ran !== undefined, "the evidence step reports what it did");
+  if (r.evidence?.reason === "no_browser") {
+    SKIP++;
+    console.error("SKIP: no Playwright — the in-browser evidence leg did not run");
+  } else {
+    ok(r.evidence?.passed === true && r.outcome === "governed_and_evidenced",
+       `a page whose check verifies and rejects altered bytes is governed_and_evidenced (got ${r.outcome}: ${r.evidence?.reason})`);
+  }
+  ok(code === 0 || r.outcome === "governed_not_evidenced", "the exit code matches the outcome");
+}
+
+// ---- a gap the governor cannot close is named, not guessed at ----------------
+{
+  const r = run("embed-no-id.html", `<html><body><strix-verify proof-base="https://www.strixgov.com"></strix-verify></body></html>`, ["--dry-run"]);
+  ok(r.outcome === "gap_remains", "an embed with no evidence id cannot be upgraded, and says so");
+  ok(/cannot be closed mechanically/.test(r.control?.reason ?? ""),
+     "it is reported as a gap that cannot be closed mechanically, not as a failed control");
+}
 
 // ---- the report's own honesty ----------------------------------------------
 ok(Array.isArray(plain.unchecked) && plain.unchecked.length > 0, "every report carries an UNCHECKED line");
@@ -135,5 +218,7 @@ const DOC_PAGE = `<html><body><h1>How we verify</h1>
   ok(r.outcome !== "not_a_proof_page", "a bare verdict band still registers as a proof claim");
 }
 
-console.log(`${pass} passed, ${fail} failed`);
-process.exit(fail === 0 ? 0 : 1);
+console.log(`${pass} passed, ${fail} failed, ${SKIP} skipped`);
+// Exit 3 (the repo runner's SKIP) when the only thing that did not run is a
+// dependency: a skipped leg is reported, never folded into a pass.
+process.exit(fail !== 0 ? 1 : SKIP > 0 ? 3 : 0);
