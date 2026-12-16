@@ -76,5 +76,21 @@ with tempfile.TemporaryDirectory() as d:
     ok(payload.get("coverage_applicable") is True,
        "a non-empty scan says the coverage figure applies")
 
+    # A status page listing 35 operations, none governed, that the scanner does
+    # not treat as an action point (no proof claim anywhere on it). Zero action
+    # points must read as not applicable, never as 100% of 35 operations covered.
+    thirty_five = Path(d) / "operations"
+    thirty_five.mkdir()
+    rows = "".join(f'<tr><td>operation {i}</td><td><span class="chip">DETECTED</span></td></tr>'
+                   for i in range(35))
+    (thirty_five / "status.html").write_text(f"<html><body><table>{rows}</table></body></html>")
+    r = scan(thirty_five)
+    payload = json.loads(r.stdout)
+    ok(payload["total"] == 0, f"35 operations with no proof claim are not action points (total={payload['total']})")
+    ok(payload["coverage"] is None and payload.get("coverage_applicable") is False,
+       f"zero action points out of 35 operations reads as not applicable (got {payload['coverage']!r})")
+    ok("100" not in payload["headline"] and "not applicable" in payload["headline"],
+       f"the headline for 35 ungoverned operations does not render 100% (got {payload['headline']!r})")
+
 print(f"{passed} passed, {failed} failed")
 sys.exit(0 if failed == 0 else 1)

@@ -41,6 +41,7 @@ run "personal / zero-coverage"     plugins/strix-personal   python3 tests/test_z
 run "siem / preflight"             plugins/strix-siem       node tests/test_preflight.mjs
 run "siem / commands"              plugins/strix-siem       node tests/test_commands.mjs
 run "verifier / plugin-integration" plugins/strix-verifier  node tests/plugin-integration.test.mjs
+run "verifier / vendor-provenance"  plugins/strix-verifier  node tests/vendor-provenance.test.mjs
 run "release / version-agreement"   .                        node scripts/test_versions.mjs
 
 echo "------------------------------------------------------------------------"

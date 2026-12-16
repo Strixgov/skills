@@ -62,16 +62,27 @@ function matchesIn(reg, name, flags = "i", excuse = null) {
   for (const [region, segs] of segmentsFor(reg, scope)) {
     const strict = standaloneProse && region === "prose";
     for (const seg of segs) {
-      if (!strict) { if (re.test(seg.text)) return true; continue; }
+      if (!strict) {
+        const m = re.exec(seg.text);
+        if (m) return { text: m[0], offset: seg.offset + m.index };
+        continue;
+      }
       const t = seg.text.trim();
       if (!t) continue;
       // `excuse` names text that is vocabulary rather than a claim (see lifecycleExcuse).
       if (excuse && excuse(t)) continue;
-      if (whole.test(t)) return true;
-      if (t.length <= limit && re.test(t)) return true;
+      const at = seg.offset + seg.text.indexOf(t);
+      if (whole.test(t)) return { text: t, offset: at };
+      const m = t.length <= limit ? re.exec(t) : null;
+      if (m) return { text: m[0], offset: at + m.index };
     }
   }
-  return false;
+  return null;
+}
+
+/** Line number of a character offset in the page (1-based). */
+function lineOf(html, offset) {
+  return html.slice(0, offset).split("\n").length;
 }
 
 /**
@@ -88,19 +99,34 @@ function lifecycleExcuse(reg) {
     const m = label.exec(seg.text.trim());
     if (m) seen.add(m[1]);
   }
-  const complete = RULES.lifecycle_stages.every((s) => seen.has(s));
+  // A lifecycle laid out as one sentence (a heading, say) names every stage in
+  // one run of prose, even when a stage is highlighted in its own element.
+  const complete = RULES.lifecycle_stages.every((s) => seen.has(s)) ||
+    (reg.prose_runs ?? []).some(laysOutLifecycle);
   return complete ? (t) => label.test(t) : () => false;
+}
+
+/** Does this run of prose name every lifecycle stage, in order? */
+function laysOutLifecycle(text) {
+  let at = 0;
+  for (const s of RULES.lifecycle_stages) {
+    const m = new RegExp(`(?<![A-Za-z])${s}(?![A-Za-z])`).exec(text.slice(at));
+    if (!m) return false;
+    at += m.index + s.length;
+  }
+  return true;
 }
 
 /** Run the shared rule table over a page. Pure: no IO, no network. */
 export function findings(html) {
   const out = [];
-  const reg = regions(html, RULES.script_exec_types, RULES.quoted_elements, RULES.script_data_types);
-  const fire = (code, detail) => {
+  const reg = regions(html, RULES.script_exec_types, RULES.quoted_elements, RULES.script_data_types,
+    RULES.run_inline_tags ?? []);
+  const fire = (code, detail, extra = {}) => {
     const r = byCode.get(code);
     // A rule referenced but not defined is a bug in the table, not a clean page.
     if (!r) throw new Error(`rule "${code}" is not in the rule table`);
-    out.push({ severity: r.severity, code, lifecycle: r.lifecycle, detail: detail ?? r.detail, remedy: r.remedy });
+    out.push({ severity: r.severity, code, lifecycle: r.lifecycle, detail: detail ?? r.detail, remedy: r.remedy, ...extra });
   };
 
   // ---- structural: script origins the artifact host refuses, silently -------
@@ -140,7 +166,14 @@ export function findings(html) {
   // "checks" means code that RUNS verifies something — not a page that
   // describes verification. That distinction is the whole point of regions.
   const checks = matchesIn(reg, "verification_present");
-  if (matchesIn(reg, "verdict_asserted", "", lifecycleExcuse(reg)) && !checks) fire("UNEARNED_VERDICT");
+  const verdict = matchesIn(reg, "verdict_asserted", "", lifecycleExcuse(reg));
+  if (verdict && !checks) {
+    // Name the word that fired and where, so the finding can be checked by eye.
+    const line = lineOf(html, verdict.offset);
+    fire("UNEARNED_VERDICT",
+      `${RULES.rules.find((r) => r.code === "UNEARNED_VERDICT").detail} — matched "${verdict.text}" on line ${line}`,
+      { matched: verdict.text, line });
+  }
   if (checks && !matchesIn(reg, "signed_bytes_present")) fire("CHECK_WITHOUT_BYTES");
 
   // ---- structural: a verdict fetched from a proof host at view time ---------
@@ -148,7 +181,8 @@ export function findings(html) {
   // for the verdict when the page is viewed. An artifact host that blocks that
   // request leaves the reader with no verdict and no error, so it is a blocking
   // finding, and the governor's control is what inlines the bytes to close it.
-  if (matchesIn(reg, "embed_remote")) fire("REMOTE_VERIFICATION");
+  const embed = matchesIn(reg, "embed_remote");
+  if (embed) fire("REMOTE_VERIFICATION", undefined, { matched: embed.text.slice(0, 200), line: lineOf(html, embed.offset) });
 
   // ---- structural: publishing an artifact publishes everything in it -------
   // Scoped to the whole document ON PURPOSE. Publishing a page publishes every
@@ -185,7 +219,9 @@ export function findings(html) {
  * definition that drifted the moment this one was scoped.
  */
 export function claimsProof(html) {
-  return matchesIn(regions(html, RULES.script_exec_types, RULES.quoted_elements, RULES.script_data_types), "proof_claim");
+  const reg = regions(html, RULES.script_exec_types, RULES.quoted_elements, RULES.script_data_types,
+    RULES.run_inline_tags ?? []);
+  return matchesIn(reg, "proof_claim") !== null;
 }
 
 function report(file, html, asJson) {
