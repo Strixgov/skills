@@ -152,6 +152,52 @@ ok(claimsProof(`<p>Never write a static <code>VERIFIED</code> into a page.</p>`)
 ok(codes(scan(`<pre>&lt;script&gt;crypto.subtle.verify(1)&lt;/script&gt;</pre>`)).length === 0,
    "a <pre> block quoting a script is quoted material, not a script");
 
+// ---- LIFECYCLE VOCABULARY: a status page is not a verdict -----------------
+// strix-personal's status page renders the action lifecycle as chips. A chip
+// names a stage in a vocabulary; it does not assert a result about this page.
+// Before this fix every chip fired UNEARNED_VERDICT, so a correctly built status
+// page was blocked as an unearned claim.
+const STAGES = ["DETECTED", "WRAPPABLE", "WRAPPED", "TESTED", "ENFORCED", "VERIFIED"];
+const legend = STAGES.map((s) => `<li><span class="chip">${s}</span></li>`).join("");
+const STATUS_PAGE = `<html><body><h1>Where each action point sits</h1>
+  <ol>${legend}</ol><p>Reached VERIFIED: 0 of 35</p></body></html>`;
+ok(!codes(scan(STATUS_PAGE)).includes("UNEARNED_VERDICT"),
+   "a lifecycle legend that names VERIFIED as a stage is not an unearned verdict");
+ok(scan(STATUS_PAGE).blocking === 0, "a lifecycle status page has no blocking finding");
+// The counter a status page prints beside its chips, in its exact form.
+ok(!codes(scan(`<html><body><ol>${legend}</ol><p>Reached VERIFIED: 0 of 35 action points.</p></body></html>`))
+     .includes("UNEARNED_VERDICT"),
+   "the 'Reached VERIFIED: n of m action points' counter is lifecycle vocabulary");
+// A count attached to a claim about a record is still a claim: the excused nouns
+// are a closed set, not any words after a number.
+ok(codes(scan(`<html><body><ol>${legend}</ol><p>VERIFIED: 1 record signed</p></body></html>`))
+     .includes("UNEARNED_VERDICT"),
+   "a count that states a verdict about a record is still an unearned verdict");
+
+// The same word standing alone is still a verdict band. Two stage names are
+// not the lifecycle, so they do not license a bare VERIFIED.
+const PARTIAL_LEGEND = `<html><body><ol><li>WRAPPED</li><li>VERIFIED</li></ol></body></html>`;
+ok(codes(scan(PARTIAL_LEGEND)).includes("UNEARNED_VERDICT"),
+   "a partial list of stage names does not excuse a bare VERIFIED");
+ok(codes(scan(`<p class="verdict">VERIFIED</p>`)).includes("UNEARNED_VERDICT"),
+   "a bare verdict band with no lifecycle around it is still caught");
+
+// ---- REMOTE VERIFICATION: an embed that fetches its verdict at view time --
+// The governor's control exists to inline signed bytes, but it only runs on a
+// blocking finding. A page whose verdict is fetched from a proof host has no
+// blocking finding today, so the control never reached it.
+const EMBED_ONLY = `<html><body><h1>Refund Authorisation Record</h1>
+  <p>This page displays a signed Strix execution record.</p>
+  <strix-verify evidence-id="5686" proof-base="https://www.strixgov.com"></strix-verify></body></html>`;
+ok(codes(scan(EMBED_ONLY)).includes("REMOTE_VERIFICATION"),
+   "a <strix-verify> embed that fetches its verdict at view time is a blocking finding");
+ok(scan(EMBED_ONLY).exit === 1, "the remote-verification embed exits 1, so the governor acts on it");
+ok(!codes(scan(`<html><body><article data-strix-evidence="5686"><p>Signed evidence, record only.</p>
+  <script type="application/json" id="strix-evidence-bundles">[]</script><script>crypto.subtle.verify(1,2,3)</script>
+  </article><p>does not mean the action it describes was executed</p><p>npx @strixgov/verifier@latest 5686</p>
+  <p>recordCanonicalJson</p></body></html>`)).includes("REMOTE_VERIFICATION"),
+   "an upgraded page with inlined bytes and no embed is not a remote-verification finding");
+
 // Usage.
 try { execFileSync("node", [SCAN], { encoding: "utf8", stdio: "pipe" }); fail++; console.error("FAIL: no-arg should exit 2"); }
 catch (e) { ok(e.status === 2, "no argument exits 2"); }

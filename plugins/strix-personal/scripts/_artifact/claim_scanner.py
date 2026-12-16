@@ -194,7 +194,7 @@ def _segments_for(reg: dict, scope: list[str]) -> list[tuple[str, list[tuple[str
     return [(n, reg.get(n, [])) for n in names]
 
 
-def _matches_in(reg: dict, rules: dict, name: str, flags: int = re.I) -> bool:
+def _matches_in(reg: dict, rules: dict, name: str, flags: int = re.I, excuse=None) -> bool:
     """Does this detector match anywhere it is ALLOWED to match?
 
     "prose_standalone" additionally requires the match to be the POINT of the
@@ -220,9 +220,29 @@ def _matches_in(reg: dict, rules: dict, name: str, flags: int = re.I) -> bool:
             t = text.strip()
             if not t:
                 continue
+            # `excuse` names text that is vocabulary rather than a claim (see _lifecycle_excuse).
+            if excuse is not None and excuse(t):
+                continue
             if whole.match(t) or (len(t) <= limit and rx.search(t)):
                 return True
     return False
+
+
+def _lifecycle_excuse(reg: dict, rules: dict):
+    """Excuse a standalone stage label, but only on a page that lays out EVERY stage.
+
+    A status page's chips name stages in a vocabulary. Two stage names are not a
+    lifecycle, so they excuse nothing. Mirrors lifecycleExcuse() in artifact_scan.mjs.
+    """
+    label = _det(rules, "lifecycle_label", 0)
+    seen = set()
+    for text, _ in reg["prose"]:
+        m = label.match(text.strip())
+        if m:
+            seen.add(m.group(1))
+    if all(s in seen for s in rules["lifecycle_stages"]):
+        return lambda t: label.match(t) is not None
+    return lambda t: False
 
 
 def scan_page(html: str, rules: dict | None = None) -> list[Finding]:
@@ -278,10 +298,15 @@ def scan_page(html: str, rules: dict | None = None) -> list[Finding]:
     # "checks" means code that RUNS verifies something - not a page that
     # describes verification. That distinction is the whole point of regions.
     checks = _matches_in(reg, rules, "verification_present")
-    if _matches_in(reg, rules, "verdict_asserted", 0) and not checks:
+    if _matches_in(reg, rules, "verdict_asserted", 0, _lifecycle_excuse(reg, rules)) and not checks:
         fire("UNEARNED_VERDICT")
     if checks and not _matches_in(reg, rules, "signed_bytes_present"):
         fire("CHECK_WITHOUT_BYTES")
+
+    # A <strix-verify> embed asks a proof host for its verdict at view time: the
+    # same silent failure as RUNTIME_FETCH_BLOCKED, so it blocks governance.
+    if _matches_in(reg, rules, "embed_remote"):
+        fire("REMOTE_VERIFICATION")
 
     # ---- structural: publishing an artifact publishes everything in it -----
     # Scoped to the whole document ON PURPOSE. Publishing a page publishes every
@@ -416,7 +441,7 @@ KIND_LEGEND = {
     "states": {
         "wrappable": (
             "the page claims proof that cannot be checked where it lands — a blocked "
-            "script, a blocked fetch, or a verdict with no check behind it"
+            "script, a blocked fetch, a verdict fetched at view time, or a verdict with no check behind it"
         ),
         "wrapped": (
             "the page carries a check that can actually run in its host, over bytes "

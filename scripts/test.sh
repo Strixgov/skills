@@ -37,9 +37,11 @@ run "proof-room / rules-parity"    plugins/strix-proof-room node tests/test_rule
 run "proof-room / govern"          plugins/strix-proof-room node tests/test_govern.mjs
 run "personal / claim-lifecycle"   plugins/strix-personal   python3 tests/test_claim_lifecycle.py
 run "personal / page-tamper"       plugins/strix-personal   python3 tests/test_page_tamper.py
+run "personal / zero-coverage"     plugins/strix-personal   python3 tests/test_zero_findings_coverage.py
 run "siem / preflight"             plugins/strix-siem       node tests/test_preflight.mjs
 run "siem / commands"              plugins/strix-siem       node tests/test_commands.mjs
 run "verifier / plugin-integration" plugins/strix-verifier  node tests/plugin-integration.test.mjs
+run "release / version-agreement"   .                        node scripts/test_versions.mjs
 
 echo "------------------------------------------------------------------------"
 echo "Rule-table drift"

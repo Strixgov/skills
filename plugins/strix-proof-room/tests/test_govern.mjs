@@ -20,6 +20,7 @@ const throws = (fn, re, m) => {
 };
 
 const BUNDLE = {
+  bundleVersion: 1,
   evidenceId: "5686",
   recordCanonicalJson: JSON.stringify({ evidenceId: 5686, capabilityId: "demo", action: "x" }),
   signature: "AAAA_BBBB-CCCC", signatureAlgorithm: "Ed25519", signingKeyId: "k1",
@@ -97,7 +98,12 @@ ok(liar.control.applied === false && /cannot be closed mechanically/.test(liar.c
 
 const dry = run("dry.html", PAGE, ["--dry-run"]);
 ok(dry.outcome === "dry_run" && dry.__untouched, "--dry-run diagnoses and changes nothing");
-ok(dry.scan_before.blocking === 1, "--dry-run still reports the gap");
+// The page carries two gaps: a script from a host the artifact host blocks, and a
+// remote <strix-verify> that fetches its verdict at view time. Both are reported.
+ok(dry.scan_before.blocking === 2, `--dry-run reports both gaps (got ${dry.scan_before.blocking})`);
+ok(dry.diagnosis.some((d) => d.code === "SCRIPT_HOST_BLOCKED") &&
+   dry.diagnosis.some((d) => d.code === "REMOTE_VERIFICATION"),
+   "--dry-run names the blocked script and the remote verification");
 
 // ---- the report's own honesty ----------------------------------------------
 ok(Array.isArray(plain.unchecked) && plain.unchecked.length > 0, "every report carries an UNCHECKED line");
@@ -133,6 +139,37 @@ const DOC_PAGE = `<html><body><h1>How we verify</h1>
   // whatever the code says — it must stay governable, not be waved through.
   const r = run("band.html", `<html><body><h1>VERIFIED</h1></body></html>`, ["--dry-run"]);
   ok(r.outcome !== "not_a_proof_page", "a bare verdict band still registers as a proof claim");
+}
+
+// ---- a page whose verdict is fetched at view time -------------------------
+// The reported contradiction: the control declined ("no blocking gap") and then
+// the evidence step could not run because the page inlines no bundles — the very
+// thing the control would have added. A remote embed is a blocking gap, so the
+// control reaches it.
+const REMOTE_PAGE = `<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Refund Authorisation Record</title></head>
+<body>
+  <h1>Refund Authorisation Record</h1>
+  <p>This page displays a signed Strix execution record and checks it in your browser.</p>
+  <strix-verify evidence-id="5686" proof-base="https://www.strixgov.com"></strix-verify>
+</body></html>`;
+{
+  const r = run("remote-dry.html", REMOTE_PAGE, ["--dry-run"]);
+  ok(r.scan_before.blocking === 1, `a remote embed is a blocking gap (got ${r.scan_before.blocking})`);
+  ok(r.diagnosis.some((d) => d.code === "REMOTE_VERIFICATION"),
+     "the diagnosis names the remote verification, not a generic gap");
+  ok(r.outcome === "dry_run" && r.__untouched, "--dry-run still changes nothing");
+}
+{
+  // Bundles supplied locally, so the test never needs the network.
+  const bdir = mkdtempSync(join(DIR, "bundles-"));
+  writeFileSync(join(bdir, "5686.json"), JSON.stringify(BUNDLE));
+  const r = run("remote-live.html", REMOTE_PAGE, ["--bundle-dir", bdir]);
+  ok(r.control?.applied === true, `the control applies to a remote embed (got ${r.control?.reason})`);
+  ok(r.scan_after?.blocking === 0, `the upgraded page has no blocking finding (got ${r.scan_after?.blocking})`);
+  ok(r.outcome !== "gap_remains" && r.outcome !== "control_failed",
+     `the governor closes the gap it reported (got ${r.outcome})`);
+  ok(r.__untouched === true, "the source page is left alone; the upgraded copy goes to a new file");
 }
 
 console.log(`${pass} passed, ${fail} failed`);

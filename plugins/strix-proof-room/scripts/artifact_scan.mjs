@@ -51,7 +51,7 @@ export function scopeOf(name) {
  * sentence: either the node is nothing but the match, or it is short enough
  * that it reads as a verdict band and not as prose about one.
  */
-function matchesIn(reg, name, flags = "i") {
+function matchesIn(reg, name, flags = "i", excuse = null) {
   const scope = scopeOf(name);
   const re = det(name, flags);
   // The standalone rule is about PROSE. It must not be applied to markup or
@@ -65,11 +65,31 @@ function matchesIn(reg, name, flags = "i") {
       if (!strict) { if (re.test(seg.text)) return true; continue; }
       const t = seg.text.trim();
       if (!t) continue;
+      // `excuse` names text that is vocabulary rather than a claim (see lifecycleExcuse).
+      if (excuse && excuse(t)) continue;
       if (whole.test(t)) return true;
       if (t.length <= limit && re.test(t)) return true;
     }
   }
   return false;
+}
+
+/**
+ * A page that lays out the WHOLE action lifecycle uses its stage names as
+ * vocabulary: a status page's chips name stages, they do not state a verdict
+ * about the page. Returns a predicate that excuses a standalone stage label from
+ * a verdict match, and one that excuses nothing unless every stage is laid out.
+ * Two stage names are not a lifecycle, so they do not license a bare VERIFIED.
+ */
+function lifecycleExcuse(reg) {
+  const label = det("lifecycle_label", "");
+  const seen = new Set();
+  for (const seg of reg.prose ?? []) {
+    const m = label.exec(seg.text.trim());
+    if (m) seen.add(m[1]);
+  }
+  const complete = RULES.lifecycle_stages.every((s) => seen.has(s));
+  return complete ? (t) => label.test(t) : () => false;
 }
 
 /** Run the shared rule table over a page. Pure: no IO, no network. */
@@ -120,8 +140,15 @@ export function findings(html) {
   // "checks" means code that RUNS verifies something — not a page that
   // describes verification. That distinction is the whole point of regions.
   const checks = matchesIn(reg, "verification_present");
-  if (matchesIn(reg, "verdict_asserted", "") && !checks) fire("UNEARNED_VERDICT");
+  if (matchesIn(reg, "verdict_asserted", "", lifecycleExcuse(reg)) && !checks) fire("UNEARNED_VERDICT");
   if (checks && !matchesIn(reg, "signed_bytes_present")) fire("CHECK_WITHOUT_BYTES");
+
+  // ---- structural: a verdict fetched from a proof host at view time ---------
+  // A <strix-verify> embed is not a check that runs here: it asks a proof host
+  // for the verdict when the page is viewed. An artifact host that blocks that
+  // request leaves the reader with no verdict and no error, so it is a blocking
+  // finding, and the governor's control is what inlines the bytes to close it.
+  if (matchesIn(reg, "embed_remote")) fire("REMOTE_VERIFICATION");
 
   // ---- structural: publishing an artifact publishes everything in it -------
   // Scoped to the whole document ON PURPOSE. Publishing a page publishes every
