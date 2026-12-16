@@ -67,9 +67,11 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--json", action="store_true", help="Emit JSON instead of the human report.")
     p.add_argument(
         "--document-stores",
-        action="store_true",
-        help="Also discover document-store writes (database.write.*) in JavaScript/TypeScript: "
-        "shared boundary, business, helper call, or unresolved. Discovery only, not enforcement evidence.",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+        help="Discover document-store writes (database.write.*) in JavaScript/TypeScript: shared boundary, "
+        "business, helper call, or unresolved. On by default. Discovery only, not enforcement evidence. "
+        "Use --no-document-stores to skip them.",
     )
     p.add_argument(
         "--no-legend",
