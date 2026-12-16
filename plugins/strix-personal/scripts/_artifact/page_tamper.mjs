@@ -18,27 +18,60 @@
  *   page_tamper.mjs <page.html>    ->  JSON on stdout
  *
  * Exit: 0 cycle completed (read "passed") · 3 page not testable · 4 no browser.
+ *
+ *   page_tamper.mjs --probe-browser  ->  exit 0 if Playwright resolves, 4 if not
  */
 import { readFileSync, writeFileSync, mkdtempSync, rmSync } from "node:fs";
 import { createRequire } from "node:module";
 import { createHash } from "node:crypto";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { delimiter, join, resolve } from "node:path";
 
-const file = resolve(process.argv[2] ?? "");
 const out = (o, code) => { console.log(JSON.stringify(o, null, 2)); process.exit(code); };
 
-let chromium;
-try {
-  ({ chromium } = createRequire("/opt/node-tools/")("playwright"));
-} catch {
-  try { ({ chromium } = createRequire(process.cwd() + "/")("playwright")); }
-  catch {
-    out({ passed: false, reason: "no_browser",
-          detail: "Playwright is not available, so the page's own check could not be run. " +
-                  "Nothing was recorded: re-verifying the signature another way would be a " +
-                  "different claim from the one this signal makes." }, 4);
+/**
+ * Find Playwright's chromium, in this order. The same resolver serves the run
+ * and the --probe-browser mode the test suite asks, so the probe and the run
+ * cannot disagree about whether a browser is there.
+ *
+ *   1. the working directory: the project being checked, or the repository root
+ *      where CI installs Playwright and walks up from the suite's directory;
+ *   2. the plugin's own location, for an install that carries its own modules;
+ *   3. NODE_PATH, for a machine that provisions Playwright globally;
+ *   4. /opt/node-tools/, where the build container provisions it.
+ *
+ * Returns null, not a throw, when none resolves: "no browser" is a normal,
+ * reportable state, and the caller decides what to record.
+ */
+export async function loadChromium() {
+  const attempts = [
+    () => createRequire(process.cwd() + "/"),
+    () => createRequire(import.meta.url),
+    ...(process.env.NODE_PATH ?? "").split(delimiter).filter(Boolean)
+      .map((d) => () => createRequire(join(d, "/"))),
+    () => createRequire("/opt/node-tools/"),
+  ];
+  for (const from of attempts) {
+    try {
+      const mod = from()("playwright");
+      if (mod && mod.chromium) return mod.chromium;
+    } catch { /* not here; try the next place */ }
   }
+  return null;
+}
+
+if (process.argv[2] === "--probe-browser") {
+  const found = (await loadChromium()) !== null;
+  out({ available: found }, found ? 0 : 4);
+}
+
+const file = resolve(process.argv[2] ?? "");
+const chromium = await loadChromium();
+if (!chromium) {
+  out({ passed: false, reason: "no_browser",
+        detail: "Playwright is not available, so the page's own check could not be run. " +
+                "Nothing was recorded: re-verifying the signature another way would be a " +
+                "different claim from the one this signal makes." }, 4);
 }
 
 const html = readFileSync(file, "utf8");

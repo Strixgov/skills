@@ -83,16 +83,40 @@ with tempfile.TemporaryDirectory() as d:
                        capture_output=True, text=True)
     ok(p.returncode == 3, "refuses a page that makes no proof claim")
 
-have_browser = False
-if shutil.which("node"):
-    probe = subprocess.run(["node", "-e",
-                            "require('module').createRequire('/opt/node-tools/')('playwright');"],
-                           capture_output=True)
-    have_browser = probe.returncode == 0
+# ---- resolution: the probe must answer what the runner will do ---------------
+# The probe once asked only /opt/node-tools/, while the runner also looks in the
+# working directory. CI installs Playwright at the repository root, so the probe
+# read "no browser" there and the browser legs were skipped. Both now use the
+# runner's own resolver, through its --probe-browser mode.
+with tempfile.TemporaryDirectory() as d:
+    proj = Path(d)
+    pw = proj / "node_modules" / "playwright"
+    pw.mkdir(parents=True)
+    (pw / "package.json").write_text('{"name": "playwright", "main": "index.js"}')
+    (pw / "index.js").write_text("module.exports = { chromium: { launch() {} } };\n")
+    p = subprocess.run(["node", str(RUNNER), "--probe-browser"], cwd=str(proj),
+                       capture_output=True, text=True)
+    ok(p.returncode == 0,
+       "a Playwright installed in the working directory is found, as CI installs it")
+
+with tempfile.TemporaryDirectory() as d:
+    p = subprocess.run(["node", str(RUNNER), "--probe-browser"], cwd=d, capture_output=True, text=True)
+    ok(p.returncode in (0, 4), "the probe answers 0 (found) or 4 (not found); it never crashes")
+
+
+def _browser_available() -> bool:
+    if not shutil.which("node"):
+        return False
+    p = subprocess.run(["node", str(RUNNER), "--probe-browser"], capture_output=True, text=True)
+    return p.returncode == 0
+
+
+have_browser = _browser_available()
 
 if not have_browser:
     SKIP += 1
-    print("SKIP: no Playwright — the browser legs did not run", file=sys.stderr)
+    print("SKIP: Playwright could not be resolved (working directory, plugin, NODE_PATH or "
+          "/opt/node-tools) — the browser legs did NOT run", file=sys.stderr)
 else:
     # ---- a page with no inlined bundles cannot be tamper-tested -------------
     with tempfile.TemporaryDirectory() as d:
@@ -232,4 +256,6 @@ fetch("http://127.0.0.1:__PORT__/verdict").then(function(){s.setAttribute("data-
     shutil.rmtree(fresh, ignore_errors=True)
 
 print(f"{PASS} passed, {FAIL} failed, {SKIP} skipped")
-sys.exit(0 if FAIL == 0 else 1)
+# Exit 3 (the repo runner's SKIP) when the only thing missing is the browser: a
+# skipped leg is reported as skipped, never folded into a pass.
+sys.exit(1 if FAIL else (3 if SKIP else 0))
