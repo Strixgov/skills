@@ -144,3 +144,8 @@ ok(cs._claims_proof(DOC, RULES) is False, "a page that names VERIFIED inside cod
 
 print(f"{passed} passed, {failed} failed")
 sys.exit(0 if failed == 0 else 1)
+
+# ---- rule table v7: a package name in a prose label is not a claim ----------
+LABEL = "<table><tr><td><b>Strix Verifier (@strixgov/verifier)</b></td></tr></table>"
+ok(cs._claims_proof(LABEL, RULES) is False,
+   "a package name in a short prose label is not a proof claim (Python)")

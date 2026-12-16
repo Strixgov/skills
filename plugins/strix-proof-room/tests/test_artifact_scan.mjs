@@ -273,3 +273,11 @@ ok(claimsProof("<html><body><ol><li>WRAPPED</li><li>VERIFIED</li></ol></body></h
 // told apart from the legend by its text, so the page is not a claim.
 ok(!claimsProof(`<html><body><ol>${legend}</ol><p>VERIFIED</p></body></html>`),
    "known limit: a full legend with a bare VERIFIED elsewhere is not a claim under v6");
+
+// ---- rule table v7: a package name in a prose label is not a claim -------
+// A table row naming the verifier package is a description, not a proof claim.
+ok(!claimsProof("<table><tr><td><b>Strix Verifier (@strixgov/verifier)</b></td></tr></table>"),
+   "a package name in a short prose label is not a proof claim");
+// The same name inside code that verifies is still a claim: the check is what makes it one.
+ok(claimsProof("<script>crypto.subtle.verify(1,2,3); // npx @strixgov/verifier@latest 5686</script>"),
+   "a package name beside a real verification check is still a proof claim");
