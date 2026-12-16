@@ -246,7 +246,10 @@ export function claimsProof(html) {
  * matched "verified" in any case, so ordinary filing wording read as a claim.
  */
 function claimsIn(reg) {
-  return matchesIn(reg, "proof_claim") !== null || matchesIn(reg, "verdict_asserted", "") !== null;
+  // Rule table v6: a lifecycle legend is vocabulary, so its stage names are not a
+  // claim (the same excuse UNEARNED_VERDICT uses). A bare band with no legend still is.
+  return matchesIn(reg, "proof_claim") !== null
+    || matchesIn(reg, "verdict_asserted", "", lifecycleExcuse(reg)) !== null;
 }
 
 /**

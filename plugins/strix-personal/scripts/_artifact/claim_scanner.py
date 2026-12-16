@@ -495,8 +495,10 @@ def _claims_in(reg: dict, rules: dict) -> bool:
     same detector UNEARNED_VERDICT uses), so ordinary wording containing
     "verified" is not a claim. Rule table v5.
     """
+    # Rule table v6: a lifecycle legend is vocabulary, so its stage names are not a
+    # claim (the same excuse UNEARNED_VERDICT uses). A bare band with no legend still is.
     return (_matches_in(reg, rules, "proof_claim") is not None
-            or _matches_in(reg, rules, "verdict_asserted", 0) is not None)
+            or _matches_in(reg, rules, "verdict_asserted", 0, _lifecycle_excuse(reg, rules)) is not None)
 
 
 def _claims_proof(html: str, rules: dict) -> bool:

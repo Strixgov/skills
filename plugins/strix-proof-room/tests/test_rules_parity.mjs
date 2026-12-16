@@ -92,6 +92,8 @@ const CORPUS = {
   "wording-watchtower.html": `<h1>Watchtower</h1><ul><li>Deadlines not fully verified</li><li>Filings count as verified</li></ul>`,
   "wording-governance.html": `<div class="tile"><span>Verified</span><b>0</b></div>` +
     `<p>Controls count as verified only after a tamper run has passed.</p>`,
+  // A table row naming the verifier package: a label, not a claim (rule v7).
+  "doc-package-label.html": `<table><tr><td><b>Strix Verifier (@strixgov/verifier)</b></td></tr></table>`,
   // A claim (signed records inlined) with no check: NO_CHECK_PRESENT in both.
   "claim-no-check.html": `<script type="application/json" id="strix-evidence-bundles">` +
     `[{"recordCanonicalJson":"{}","signature":"AA"}]</script><p>Signed records below.</p>`,
@@ -101,7 +103,8 @@ const CORPUS = {
 // The wording pages belong here too: verdict-like text is not a proof claim.
 const DOCUMENTATION = ["doc-prose.html", "doc-raw.html", "doc-token.html",
                        "doc-url.html", "doc-quoted-embed.html",
-                       "wording-command.html", "wording-watchtower.html", "wording-governance.html"];
+                       "wording-command.html", "wording-watchtower.html", "wording-governance.html",
+                       "doc-package-label.html"];
 for (const [name, html] of Object.entries(CORPUS)) writeFileSync(join(DIR, name), html);
 
 const py = JSON.parse(execFileSync("python3", ["-c", `

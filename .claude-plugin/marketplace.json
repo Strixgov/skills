@@ -11,7 +11,7 @@
     {
       "name": "strix-personal",
       "source": "./plugins/strix-personal",
-      "version": "0.5.3",
+      "version": "0.5.4",
       "category": "security",
       "description": "Execution control for the agents you use every day. Scan a repository for consequential actions (payments, deletes, sends, migrations, AI tool use), wrap the risky ones with Strix governance, test that the wrap governs, and check your status: /strix-personal:strix-scan, :strix-plan, :strix-apply, :strix-test, :strix-status, and :strix-wire. Receipts verify independently with npx @strixgov/verifier. The plugin renders proof; it never determines it. Requires Node.js 18+ and python3.",
       "tags": [
@@ -58,7 +58,7 @@
     {
       "name": "strix-proof-room",
       "source": "./plugins/strix-proof-room",
-      "version": "0.5.3",
+      "version": "0.5.4",
       "category": "security",
       "description": "Render a Strix Proof Room manifest into a self-verifying HTML page — live <strix-verify> embeds per record, claim binding (PROVEN/ROADMAP) enforced, no Strix account required. Requires Node.js 18+.",
       "tags": [
