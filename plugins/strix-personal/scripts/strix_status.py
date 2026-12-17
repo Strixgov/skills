@@ -35,6 +35,12 @@ from lifecycle import (  # noqa: E402  (vendored)
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(description="Lifecycle status for the repository.")
     p.add_argument("--root", default=".", help="Repository root (default: cwd).")
+    p.add_argument(
+        "--document-stores",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+        help="Include document-store writes (database.write.*). On by default, matching /strix-scan.",
+    )
     p.add_argument("--include-ai", action="store_true", help="Include AI surfaces.")
     p.add_argument("--no-pages", action="store_true", help="Skip published pages (.html).")
     p.add_argument("--json", action="store_true", help="Emit JSON.")
@@ -46,7 +52,9 @@ def main(argv: list[str] | None = None) -> int:
     args = p.parse_args(argv)
 
     root = Path(args.root).resolve()
-    candidates = action_scanner.scan(root, include_ai=args.include_ai)
+    candidates = action_scanner.scan(
+        root, include_ai=args.include_ai, include_document_stores=args.document_stores
+    )
     if not args.no_pages:
         candidates.extend(claim_scanner.scan(root))
     report = ScanReport.from_candidates(candidates)
