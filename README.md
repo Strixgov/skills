@@ -32,6 +32,13 @@ hands-on execution-control path, `strix-governance` is the review layer,
 proof. All are MIT-licensed and need no Strix account. The plugins render or
 check proof; none of them decides a verdict for you.
 
+**Not in this marketplace: `strix-siem`.** It is an operator and authorized
+design-partner preview. It drives a `@strixgov/siem-forwarder` installation that is
+not bundled here, is not published on npm, and is not in the public Strix mirror, so
+every command refuses without one — there is nothing a general user can do with it.
+Its source stays in this repository under `plugins/strix-siem/`; it is simply not
+advertised for installation. Ask Strix if you need an authorized forwarder.
+
 The rest of this page describes the `strix-governance` skills.
 
 ## What's inside

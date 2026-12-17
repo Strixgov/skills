@@ -5,7 +5,7 @@
     "url": "https://www.strixgov.com"
   },
   "metadata": {
-    "description": "The public Strix plugin marketplace. strix-personal: find the consequential actions in your code and wrap one call site in a client-level check that asks Strix before it runs. strix-governance: SGRF v1 governance-review lenses, a one-shot first wrapped action, and an opt-in self-hosted AI-egress proxy whose last step installs a Claude Code prompt hook. strix-verifier: check for yourself that a record Strix published is unchanged since Strix signed it, with local files and no network if you want. strix-proof-room: render a page that re-checks the Strix records it cites in the reader's browser. strix-siem: an operator and authorized design-partner preview — it drives a separately provisioned Strix SIEM forwarder that is not bundled here and is not published on npm, so it does nothing without one. The other four need no Strix account."
+    "description": "The public Strix plugin marketplace. strix-personal: find the consequential actions in your code and wrap one call site in a client-level check that asks Strix before it runs. strix-governance: SGRF v1 governance-review lenses, a one-shot first wrapped action, and an opt-in self-hosted AI-egress proxy whose last step installs a project-scoped Claude Code prompt hook. strix-verifier: check for yourself that a record Strix published is unchanged since Strix signed it, with local files and no network if you want. strix-proof-room: render a page that re-checks the Strix records it cites in the reader's browser. None of the four needs a Strix account."
   },
   "plugins": [
     {
@@ -66,24 +66,6 @@
         "proof-fabric",
         "proof-room",
         "verification"
-      ],
-      "license": "MIT"
-    },
-    {
-      "name": "strix-siem",
-      "source": "./plugins/strix-siem",
-      "version": "0.1.0",
-      "category": "security",
-      "description": "OPERATOR AND AUTHORIZED DESIGN-PARTNER PREVIEW. Drives a separately provisioned @strixgov/siem-forwarder: /strix-siem:siem-preflight reports open release gates and what is permitted, :siem-select shows what is in a record before it travels, :siem-dryrun previews signed evidence as SIEM events without contacting a destination, :siem-reconcile reads back what a receiver actually indexed. The forwarder is NOT bundled in this plugin, is NOT published on npm, and is NOT in the public Strixgov/strix mirror — without an authorized installation every command refuses and tells you how to ask for one. Ships no transport, schema, signer or verifier, and refuses to forward while a legal gate or the owner hold is open. Requires Node.js 18+ and an authorized forwarder installation.",
-      "tags": [
-        "governance",
-        "siem",
-        "splunk",
-        "crowdstrike",
-        "evidence",
-        "audit",
-        "preview",
-        "operator-only"
       ],
       "license": "MIT"
     }
