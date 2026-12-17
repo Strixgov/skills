@@ -3,8 +3,9 @@
   "version": "0.5.4",
   "description": "Find the consequential actions in your code \u2014 payments, deletes, sends, migrations, AI tool calls \u2014 and wrap one call site so it asks Strix before it runs. The wrapper is a client-level check inside your own code: unsigned, and bypassable by a direct write that skips it. Scanning and patching are local and read-only until you approve a diff; a wrapped call contacts www.strixgov.com when it runs \u2014 with no account set it first provisions a short-lived sandbox credential \u2014 and Strix signs a public record of that run. `npx @strixgov/verifier` checks that record is unchanged since Strix signed it; it does not check this plugin's scan output or its patch. Requires Node.js 18+ and python3.",
   "author": {
-    "name": "Strix Labs",
-    "email": "hello@strixgov.com"
+    "name": "Strix",
+    "email": "hello@strixgov.com",
+    "url": "https://www.strixgov.com"
   },
   "homepage": "https://www.strixgov.com",
   "repository": "https://github.com/Strixgov/skills",

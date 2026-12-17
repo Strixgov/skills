@@ -156,3 +156,7 @@ MIT. See [LICENSE](LICENSE). Strix's open trust primitives (the
 [`@strixgov/verifier`](https://www.npmjs.com/package/@strixgov/verifier) and the
 tool-gateway) are MIT too; the hosted runtime/control plane is the commercial
 layer.
+
+**Strix is a product of Velaris Group**, which is the legal entity named in the
+copyright notice. "Strix" and "Strix Labs" are product names for the same thing,
+not separate parties.

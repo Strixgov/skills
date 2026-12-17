@@ -90,7 +90,7 @@ New releases bump the plugin version and marketplace listing together:
 ```
 
 Verify the installed version in `/plugin`. This release is **0.5.4**, author
-**Strix Labs**. If Claude says the plugin is already installed globally, manage
+**Strix**. If Claude says the plugin is already installed globally, manage
 that installed entry through `/plugin`; do not concatenate two slash commands
 on one line.
 
@@ -151,17 +151,23 @@ preflight must stop rather than layering a second helper or second governance
 boundary. Continue with `/strix-personal:strix-status`,
 `/strix-personal:strix-test`, or execute the existing wrapped entry point.
 
-## Three operating modes
+## Operating modes
 
 - **Sandbox Mode (default, free, no account):** hosted evaluation,
   execution-token issuance, receipt signing, and public proof use
   `https://www.strixgov.com`. The hosted Strix kernel signs the record.
-- **Offline Mode (explicit opt-in):** no network calls. A local Ed25519 key signs
-  a `LOCAL_SIGNED_V1` receipt. This proves a `LOCAL_MACHINE_ASSERTION`, not
-  Strix-operated custody.
 - **Connected Mode:** set `STRIX_API_KEY` and `STRIX_TENANT_ID` for tenant-scoped
   policy, approvals, receipt history, public proof URLs, aggregation, and
   compliance surfaces.
+
+**Offline Mode is not in this plugin.** It needs the `governed_action_local.py` /
+`governedAction.local.ts` helpers, and this plugin ships only the two hosted-mode
+helpers — `/strix-personal:strix-wire` says so explicitly, declaring that subset
+with `--require-helpers governed_action.py,governedAction.ts`. For a local Ed25519
+key signing a `LOCAL_SIGNED_V1` receipt with no network calls at all, use the
+`strix-wire` skill in the `strix-governance` plugin, which does ship the local
+helpers. Offline Mode proves a `LOCAL_MACHINE_ASSERTION`, not Strix-operated
+custody.
 
 Do not blend these claims. No proof state should exceed the verification layers
 actually run.

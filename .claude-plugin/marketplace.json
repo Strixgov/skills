@@ -37,7 +37,8 @@
         "ai-agents",
         "execution-control",
         "code-review"
-      ]
+      ],
+      "license": "MIT"
     },
     {
       "name": "strix-verifier",
