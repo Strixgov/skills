@@ -120,13 +120,21 @@ reports only categories and counts — never the values.
 ```bash
 npm install -g @strixgov/governed-egress
 strix-egress-prompt-hook init            # writes .claude/settings.json in this project
-# or: strix-egress-prompt-hook init --user   (writes ~/.claude/settings.json)
 ```
 
-`init` merges one `UserPromptSubmit` entry and is safe to re-run. To report
-without blocking, set `STRIX_EGRESS_HOOK_MODE=warn` in the environment
-Claude Code runs in. Any other value blocks. Claude Code picks up hook
-changes after a restart.
+`init` merges one `UserPromptSubmit` entry into **this project's**
+`.claude/settings.json` and is safe to re-run. To report without blocking, set
+`STRIX_EGRESS_HOOK_MODE=warn` in the environment Claude Code runs in. Any other
+value blocks. Claude Code picks up hook changes after a restart.
+
+**Project scope only — do not install this hook user-wide on the user's behalf.**
+The tool accepts `--user`, which writes `~/.claude/settings.json` instead. A hook
+there runs on *every* prompt in *every* session on that machine, including sessions
+with nothing to do with this project or with governed egress. That is a standing
+decision about the user's whole environment, not a step in wiring one project, so
+it is theirs to take deliberately and not yours to take for them. If the user asks
+for machine-wide screening, tell them the flag exists, say what it widens, and let
+them run it themselves.
 
 ## Step 4 — Verify with a synthetic request
 
