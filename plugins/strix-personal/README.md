@@ -204,12 +204,27 @@ Payloads must contain non-secret parameters only.
 
 ## Provenance
 
-The marketplace publisher repository contains the tested source used to build
-the plugin, but the installed v0.5.4 package is self-contained. Bundled scanner
-and helper parity remains CI-locked against canonical sources.
+The scanner, patcher, lifecycle and helper files under `scripts/_vendor/`,
+`scripts/_wire/` and `helpers/` are **byte-identical copies** of tested sources in
+`Strixgov/solo-builder-core`, which is a **private** repository. The installed
+package is self-contained: you do not need that repository to run this plugin.
+
+They carry no per-file provenance or licence header, and that is deliberate — the
+sync keeps the bytes identical so a parity check is a plain equality, and a header
+would break it. This section is the pointer those headers would otherwise carry.
+
+**Where parity is actually enforced:** by a test in `solo-builder-core`'s CI, not
+in this repository's. This repository's CI (`scripts/test.sh`) runs the plugins'
+own suites; it cannot compare anything against a private repository. An earlier
+version of this section said parity "remains CI-locked against canonical sources"
+without saying where that lint runs, which read as a guarantee this repository
+makes. It does not make it.
+
 Public users run the namespaced plugin skill from their own project; they do not
 run the publisher repository's project skill.
 
-Architecture and build plan: `docs/strix-personal/STRIX-PERSONAL-BUILD-PLAN.md`.
+Architecture and build plan: `docs/strix-personal/STRIX-PERSONAL-BUILD-PLAN.md` in
+`solo-builder-core` — **not published here**, and not reachable without access to
+that repository.
 
 License: MIT.

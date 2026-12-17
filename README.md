@@ -146,9 +146,13 @@ npx @strixgov/verifier@latest <evidenceId>
 ## Mirror, not the source of truth
 
 This repository is a **public release surface**. The canonical skills live upstream
-in the Strix monorepo; the SGRF methodology spec is vendored from there so the
-skills resolve their cited contract offline. Changes flow upstream first, are
-checked for drift against the frozen spec, then synced here at release time.
+in `Strixgov/solo-builder-core`, which is a **private** repository: most of what
+ships here under `skills/` and `plugins/strix-personal/` is a byte-identical copy
+of a file there. The SGRF methodology spec is vendored the same way, so the skills
+resolve their cited contract offline. Changes flow upstream first, are checked for
+drift against the frozen spec, then synced here at release time — which means an
+edit made directly in this repository is reverted by the next sync unless it also
+lands upstream.
 
 ## License
 
