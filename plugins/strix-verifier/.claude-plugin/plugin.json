@@ -3,7 +3,7 @@
   "name": "strix-verifier",
   "displayName": "Strix Verifier",
   "version": "1.25.0",
-  "description": "Independently verify Strix governance evidence, approval artifacts, quorums, tool-gateway receipts, CT proofs, and agent-swarm runs. Ed25519 + JWKS, offline-capable, no Strix account, SDK, or API key required.",
+  "description": "Check a Strix public record yourself: evidence records, approval artifacts, quorums, agent-swarm runs, tool-gateway receipts and CT proofs. Ed25519 + JWKS, no Strix account, SDK or API key. By default it fetches the record and the JWKS over HTTPS from www.strixgov.com (override with --proof-base/--jwks-base); hand it local proof and JWKS files and it verifies with no network call at all. It verifies records Strix published — not your own artifacts or another tool's output. Ships one Stop hook, off by default, that re-checks a pinned record after each turn when you turn it on. Requires Node.js 18+.",
   "author": {
     "name": "Strix",
     "email": "hello@strixgov.com",
