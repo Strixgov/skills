@@ -1593,9 +1593,48 @@ def governed_action_local(
             requesting_agent_id=requesting_agent_id,
         )
 
+    def _record_refusal(refusal_decision: str) -> None:
+        """Mint a signed, hash-chained NOT_EXECUTED receipt for a refused
+        action, immediately BEFORE the refusal is raised.
+
+        Without it a refusal leaves no artifact: the only provable outcomes
+        are "ran" and "ran and failed", so a refused action is
+        indistinguishable from one never attempted. Mirrors the engine
+        (solo_builder.strix_wire_local, docs/architecture/
+        local-mode-strix-wire-v1.md §4.1). Enforcement outranks evidence:
+        a persistence failure warns and the refusal is still raised.
+        """
+        try:
+            refusal_key = generate_or_load_key(state_dir)
+            _, refusal_chain_path = _chain_paths(state_dir)
+            refusal_prev, refusal_seq = _last_hash_and_seq(refusal_chain_path)
+            refusal_payload = _build_payload(
+                evidence_id=f"local_ev_{uuid.uuid4().hex}",
+                capability_id=capability_id,
+                action_name=action_name,
+                params=payload,
+                ref=policy_ref(),
+                decision=refusal_decision,
+                execution_status="NOT_EXECUTED",
+                workspace_root=workspace_root,
+                key=refusal_key,
+                chain_seq=refusal_seq,
+                prev_hash=refusal_prev,
+                reliance_ref=(_reliance_receipt_ref(reliance_result) if reliance_result is not None else None),
+            )
+            _append_and_export(state_dir, _sign(refusal_payload, refusal_key))
+        except Exception as refusal_exc:  # noqa: BLE001 - never mask the refusal itself
+            warnings.warn(
+                f"refused {capability_id} but could not record the refusal receipt: {refusal_exc}. "
+                "The operation was still NOT run.",
+                stacklevel=3,
+            )
+
     if raw_decision == "DENY":
+        _record_refusal("DENY")
         raise StrixLocalDenied(f"{capability_id}: {reason}")
     if reliance_result is not None and reliance_result["relianceVerdict"] != "PROCEED":
+        _record_refusal("DENY")
         raise StrixLocalRelianceDenied(
             f"{capability_id}: reliance denied — {reliance_result['reason']}. "
             "The protected operation was not called.",
@@ -1607,6 +1646,8 @@ def governed_action_local(
     # (approval.consume) returns a strict bool, but a gate that depends on its
     # caller's discipline is not a gate.
     if raw_decision == "REQUIRE_APPROVAL" and approval_granted is not True:
+        # An escalation awaiting a human is NOT a denial on the merits.
+        _record_refusal("REQUIRE_APPROVAL_PENDING")
         raise StrixLocalApprovalRequired(f"{capability_id}: {reason} (approval not granted)")
     # --- everything above runs BEFORE operation(); nothing below may
     # --- execute unless policy cleared, every declared reliance

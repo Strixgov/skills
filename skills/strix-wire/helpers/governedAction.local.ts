@@ -1629,10 +1629,48 @@ export function governedActionLocal<T>(
     });
   }
 
+  // Mint a signed, hash-chained NOT_EXECUTED receipt for a refused action,
+  // immediately BEFORE the refusal is thrown. Without it a refusal leaves no
+  // artifact, indistinguishable from an action never attempted. Mirrors the
+  // engine (docs/architecture/local-mode-strix-wire-v1.md §4.1) and the Python
+  // helper. Enforcement outranks evidence: a persistence failure warns and the
+  // refusal is still thrown.
+  const recordRefusal = (refusalDecision: string): void => {
+    try {
+      const refusalKey = generateOrLoadKey(stateDir);
+      const { chainPath: refusalChainPath } = chainPaths(stateDir);
+      const [refusalPrev, refusalSeq] = lastHashAndSeq(refusalChainPath);
+      const refusalPayload = buildPayload({
+        evidenceId: newEvidenceId(),
+        capabilityId,
+        actionName,
+        params: payload,
+        ref: policyRef(),
+        decision: refusalDecision,
+        executionStatus: "NOT_EXECUTED",
+        workspaceRoot,
+        key: refusalKey,
+        chainSeq: refusalSeq,
+        prevHash: refusalPrev,
+        relianceRef: relianceResult !== null ? relianceReceiptRef(relianceResult) : null,
+        chainRef: null,
+        dagRef: null,
+      });
+      appendAndExport(stateDir, signPayload(refusalPayload, refusalKey));
+    } catch (refusalExc) {
+      // eslint-disable-next-line no-console
+      console.warn(
+        `refused ${capabilityId} but could not record the refusal receipt: ${refusalExc}. The operation was still NOT run.`,
+      );
+    }
+  };
+
   if (rawDecision === "DENY") {
+    recordRefusal("DENY");
     throw new StrixLocalDenied(`${capabilityId}: ${reason}`);
   }
   if (relianceResult !== null && relianceResult.relianceVerdict !== "PROCEED") {
+    recordRefusal("DENY");
     throw new StrixLocalRelianceDenied(
       `${capabilityId}: reliance denied — ${relianceResult.reason}. The protected operation was not called.`,
       relianceResult,
@@ -1644,6 +1682,8 @@ export function governedActionLocal<T>(
   // boolean, but a gate that depends on its caller's discipline is not a gate.
   // Mirrors `approval_granted is not True` in governed_action_local.py.
   if (rawDecision === "REQUIRE_APPROVAL" && approvalGranted !== true) {
+    // An escalation awaiting a human is NOT a denial on the merits.
+    recordRefusal("REQUIRE_APPROVAL_PENDING");
     throw new StrixLocalApprovalRequired(`${capabilityId}: ${reason} (approval not granted)`);
   }
   // --- everything above runs BEFORE operation(); nothing below may
