@@ -1,7 +1,7 @@
 {
   "name": "strix-personal",
   "version": "0.5.4",
-  "description": "Find the consequential actions in your code — payments, deletes, sends, migrations, AI tool calls — and wrap one call site so it asks Strix before it runs. The wrapper is a client-level check inside your own code: unsigned, and bypassable by a direct write that skips it. Scanning and patching are local and read-only until you approve a diff; a wrapped call contacts www.strixgov.com when it runs, and that run becomes a Strix public record. `npx @strixgov/verifier` checks that Strix record — not this plugin's scan output or its patch. Requires Node.js 18+ and python3.",
+  "description": "Find the consequential actions in your code \u2014 payments, deletes, sends, migrations, AI tool calls \u2014 and wrap one call site so it asks Strix before it runs. The wrapper is a client-level check inside your own code: unsigned, and bypassable by a direct write that skips it. Scanning and patching are local and read-only until you approve a diff; a wrapped call contacts www.strixgov.com when it runs \u2014 with no account set it first provisions a short-lived sandbox credential \u2014 and that run becomes a Strix public record. `npx @strixgov/verifier` checks that Strix record \u2014 not this plugin's scan output or its patch. Requires Node.js 18+ and python3.",
   "author": {
     "name": "Strix Labs",
     "email": "hello@strixgov.com"
