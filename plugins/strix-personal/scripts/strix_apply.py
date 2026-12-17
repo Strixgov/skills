@@ -30,11 +30,11 @@ import signals  # noqa: E402  (vendored)
 
 
 def _find_candidate(root: Path, file: str, line: int):
-    for c in action_scanner.scan(root, include_ai=True, include_deps=False):
+    for c in action_scanner.scan(root, include_ai=True, include_deps=False, include_document_stores=True):
         if c.file == file and c.line == line:
             return c
     # Fall back to first match in the file if the exact line shifted.
-    for c in action_scanner.scan(root, include_ai=True):
+    for c in action_scanner.scan(root, include_ai=True, include_document_stores=True):
         if c.file == file:
             return c
     return None
@@ -104,7 +104,7 @@ def main(argv: list[str] | None = None) -> int:
     # whole tree. Reading only the edited file would PASS while an ungoverned
     # call to the same capability sat in another module, which is exactly the
     # case the state exists to rule out.
-    after = action_scanner.scan(root, include_ai=True, include_deps=False)
+    after = action_scanner.scan(root, include_ai=True, include_deps=False, include_document_stores=True)
     same_cap = [c for c in after if c.capability_id == plan.capability_id]
     bypasses = [c for c in same_cap if not c.governed and not c.suppressed]
     routed = bool(same_cap) and not bypasses and any(c.governed for c in same_cap)
