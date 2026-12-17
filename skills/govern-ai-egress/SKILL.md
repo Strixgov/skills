@@ -1,6 +1,6 @@
 ---
 name: govern-ai-egress
-description: Put Strix Governed AI Egress in front of calls to an external AI provider, self-hosted. Runs the governed egress proxy (npx or container) inside your own boundary, points an OpenAI or Anthropic SDK at it, installs the local Claude Code prompt hook, and verifies the path with a synthetic request. States plainly what the detector does not prove. Use when the user asks to "govern AI egress", "stop PHI going to Claude/OpenAI", "put a proxy in front of the model", "de-identify prompts before they leave", "install the egress prompt hook", or runs /govern-ai-egress.
+description: Put Strix Governed AI Egress in front of calls to an external AI provider, self-hosted. Runs the governed egress proxy (npx or container) inside your own boundary, points an OpenAI or Anthropic SDK at it, optionally installs a prompt hook for this project only, and verifies the path with a synthetic request. States plainly what the detector does not prove. Use when the user asks to "govern AI egress", "stop PHI going to Claude/OpenAI", "put a proxy in front of the model", "de-identify prompts before they leave", "install the egress prompt hook", or runs /govern-ai-egress.
 ---
 
 # /govern-ai-egress — self-hosted governed AI egress
@@ -25,7 +25,7 @@ detector, and the prompt hook. Nothing is sent to Strix.
 | A drop-in proxy for `/v1/chat/completions` (OpenAI shape) and `/v1/messages` (Anthropic shape) | A general network firewall — traffic that does not go through it is not governed |
 | A local prompt hook that blocks Claude Code prompts carrying detected identifiers | A guarantee that every identifier is found |
 | Self-hosted, with your provider key held by the proxy | A hosted Strix service |
-| Elastic-2.0: free to run for your own use | Licensed for you to host for other organisations (see `COMMERCIAL.md`) |
+| Strix Proprietary Software License: source open to inspection and verification | Free for production use or for hosting for others; both need an Agreement (see `COMMERCIAL.md`) |
 
 ## Step 0 — Ask before doing anything that writes or runs
 
@@ -33,7 +33,10 @@ Show the user this plan and get a yes:
 
 1. Run the proxy (npx or container) — starts a local process.
 2. Point one SDK client at it — edits one config value.
-3. Install the prompt hook — edits `.claude/settings.json`.
+3. Optionally install the prompt hook — adds one `UserPromptSubmit` entry to
+   this project's `.claude/settings.json`, and downloads the npm package
+   `@strixgov/governed-egress`. Step 3 says exactly what it reads and does
+   before anything is written.
 4. Send one synthetic request — calls the provider once, with synthetic data.
 
 Each step is separately approved. Approving one does not approve the next.
@@ -111,22 +114,51 @@ Only calls made through this client are governed. Say so if the project has
 other call sites that go straight to the provider — list them rather than
 implying the whole project is covered.
 
-## Step 3 — Install the Claude Code prompt hook
+## Step 3 — Install the Claude Code prompt hook (optional, this project only)
 
-The hook runs the same detector over each prompt **locally**, before Claude
-Code sends it. By default it blocks a prompt with detected identifiers and
-reports only categories and counts — never the values.
+This step is optional and has its own approval. Offer it only when this
+project's Claude Code sessions handle text that may carry identifiers. If they
+do not, skip it and say so.
+
+**Tell the user, before asking, exactly what the hook is:**
+
+- **It reads every prompt typed in this project.** A `UserPromptSubmit` hook
+  receives the full text of each prompt before Claude Code sends it.
+- **What it does with it:** runs the detector locally. By default it **blocks**
+  a prompt that has detected identifiers (exit code 2) and tells the user the
+  categories and counts, never the values. `STRIX_EGRESS_HOOK_MODE=warn`
+  reports without blocking.
+- **What it does not do:** no network calls, nothing written to disk, nothing
+  sent to Strix, and no prompt text or matched value echoed back or added to
+  the model's context. (This is the package's design and source; the user can
+  read `src/hooks/prompt-hook.mjs` in the installed package to confirm.)
+- **Scope:** this project only. This skill does **not** install the hook
+  user-wide. A user-wide hook would scan every prompt in every project,
+  including ones unrelated to this purpose. Do not run `init --user` and do not
+  offer it. If the user asks for it, tell them it is their own decision, made
+  outside this skill.
+- **What gets downloaded:** the npm package `@strixgov/governed-egress`
+  (Strix Proprietary Software License; source open to inspection, production
+  use needs an Agreement, see `COMMERCIAL.md`). Install it into the project
+  rather than globally:
 
 ```bash
-npm install -g @strixgov/governed-egress
-strix-egress-prompt-hook init            # writes .claude/settings.json in this project
-# or: strix-egress-prompt-hook init --user   (writes ~/.claude/settings.json)
+npm install --save-dev @strixgov/governed-egress
+npx --no-install strix-egress-prompt-hook init --print   # preview only; writes nothing
 ```
 
-`init` merges one `UserPromptSubmit` entry and is safe to re-run. To report
-without blocking, set `STRIX_EGRESS_HOOK_MODE=warn` in the environment
-Claude Code runs in. Any other value blocks. Claude Code picks up hook
-changes after a restart.
+Show the user the `--print` output. Only after they approve that exact change:
+
+```bash
+npx --no-install strix-egress-prompt-hook init           # writes .claude/settings.json in this project
+```
+
+`init` merges one `UserPromptSubmit` entry and is safe to re-run. The entry
+holds an absolute path to this machine's `node_modules`, so tell the user it is
+machine-specific and should not be committed for teammates. Claude Code picks
+up hook changes after a restart. **To remove it:** delete that entry from
+`.claude/settings.json` (and `npm uninstall @strixgov/governed-egress` if the
+package is no longer wanted).
 
 ## Step 4 — Verify with a synthetic request
 
