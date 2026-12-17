@@ -5,7 +5,7 @@
     "url": "https://www.strixgov.com"
   },
   "metadata": {
-    "description": "The public Strix plugin marketplace. strix-personal: find the consequential actions in your code and wrap one call site in a client-level check that asks Strix before it runs. strix-governance: SGRF v1 governance-review lenses plus a one-shot first wrapped action. strix-verifier: check a Strix public record yourself, with local files and no network if you want. strix-proof-room: render a page that re-checks the Strix records it cites in the reader's browser. strix-siem: an operator and authorized design-partner preview — it drives a separately provisioned Strix SIEM forwarder that is not bundled here and is not published on npm, so it does nothing without one. The other four need no Strix account."
+    "description": "The public Strix plugin marketplace. strix-personal: find the consequential actions in your code and wrap one call site in a client-level check that asks Strix before it runs. strix-governance: SGRF v1 governance-review lenses plus a one-shot first wrapped action. strix-verifier: check for yourself that a record Strix published is unchanged since Strix signed it, with local files and no network if you want. strix-proof-room: render a page that re-checks the Strix records it cites in the reader's browser. strix-siem: an operator and authorized design-partner preview — it drives a separately provisioned Strix SIEM forwarder that is not bundled here and is not published on npm, so it does nothing without one. The other four need no Strix account."
   },
   "plugins": [
     {
@@ -13,7 +13,7 @@
       "source": "./plugins/strix-personal",
       "version": "0.5.4",
       "category": "security",
-      "description": "Find the consequential actions in your code (payments, deletes, sends, migrations, AI tool use) and wrap one call site so it asks Strix before it runs: /strix-personal:strix-scan, :strix-plan, :strix-apply, :strix-test, :strix-status, and :strix-wire. The wrapper is a client-level check inside your own code — unsigned, and bypassable by a direct write that skips it. Scanning and patching are local and read-only until you approve a diff; a wrapped call contacts www.strixgov.com when it runs, and that run becomes a Strix public record. `npx @strixgov/verifier` checks that Strix record, not this plugin's scan output or its patch. The plugin renders proof; it never determines it. Requires Node.js 18+ and python3.",
+      "description": "Find the consequential actions in your code (payments, deletes, sends, migrations, AI tool use) and wrap one call site so it asks Strix before it runs: /strix-personal:strix-scan, :strix-plan, :strix-apply, :strix-test, :strix-status, and :strix-wire. The wrapper is a client-level check inside your own code — unsigned, and bypassable by a direct write that skips it. Scanning and patching are local and read-only until you approve a diff; a wrapped call contacts www.strixgov.com when it runs (with no account set it first provisions a short-lived sandbox credential), and Strix signs a public record of that run. `npx @strixgov/verifier` checks that record is unchanged since Strix signed it; it does not check this plugin's scan output or its patch. The plugin renders proof; it never determines it. Requires Node.js 18+ and python3.",
       "tags": [
         "governance",
         "execution-control",
@@ -44,7 +44,7 @@
       "source": "./plugins/strix-verifier",
       "version": "1.25.0",
       "category": "security",
-      "description": "Check a Strix public record yourself — evidence records, approval artifacts, quorums, agent-swarm runs, tool-gateway receipts and CT proofs. Run the namespaced skill /strix-verifier:strix-verify or the strix_verify MCP tool; Ed25519 + JWKS, no Strix account. By default it fetches the record and the JWKS over HTTPS from www.strixgov.com (override with --proof-base/--jwks-base); given local proof and JWKS files it verifies with no network call at all. It verifies records Strix published, not your own artifacts or another tool's output, and the verdict is reproducible locally. Ships one Stop hook, off by default. Requires Node.js 18+.",
+      "description": "Check a Strix public record yourself — evidence records, approval artifacts, quorums, agent-swarm runs, tool-gateway receipts and CT proofs. Run the namespaced skill /strix-verifier:strix-verify or the strix_verify MCP tool: it re-derives the Ed25519 signature against the published JWKS and reports whether the record is unchanged since Strix signed it, with no Strix account. By default it fetches the record and the JWKS over HTTPS from www.strixgov.com (override with --proof-base/--jwks-base); given local proof and JWKS files it verifies with no network call at all. It checks records Strix published, not your own artifacts or another tool's output, and the verdict is reproducible locally. Ships one Stop hook, off by default. Requires Node.js 18+.",
       "tags": [
         "governance",
         "verification",
@@ -60,7 +60,7 @@
       "source": "./plugins/strix-proof-room",
       "version": "0.5.4",
       "category": "security",
-      "description": "Render a Strix Proof Room manifest into a page that checks itself: live <strix-verify> embeds per record, each carrying the record's own bytes so the reader's browser re-checks them with WebCrypto and no network call at view time. Bundles are fetched from Strix over HTTPS when the page is built, or read from disk with --bundle-dir. It embeds records Strix already published and produces no evidence of its own. Claim binding (PROVEN/ROADMAP) is enforced; no Strix account required. Requires Node.js 18+.",
+      "description": "Render a Strix Proof Room manifest into a page that checks itself: live <strix-verify> embeds per record, each carrying the record's own signed bytes so the reader's browser re-checks the signature with WebCrypto and no network call at view time. Bundles are fetched from Strix over HTTPS when the page is built, or read from disk with --bundle-dir. It embeds records Strix already published and produces no evidence of its own. Claim binding (PROVEN/ROADMAP) is enforced; no Strix account required. Requires Node.js 18+.",
       "tags": [
         "governance",
         "proof-fabric",
