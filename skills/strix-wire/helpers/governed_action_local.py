@@ -48,6 +48,14 @@ it generates. Every verification result carries this trust-scope text
 verbatim — never drop it when reporting a verdict to a user. See
 `docs/architecture/local-mode-strix-wire-v1.md` in the solo-builder-core
 repo for the full non-claims list and threat model.
+
+A note on the `docs/architecture/...` paths cited throughout this file: they
+live in `Strixgov/solo-builder-core`, which is a **private** repository. This
+file is vendored verbatim into the public `Strixgov/skills`, where those paths
+cannot be opened. Nothing here depends on them — the LOCAL_SIGNED_V1 contract is
+specified in full by this file, and every verification result carries its own
+trust-scope text — so a public reader is not missing anything load-bearing. The
+citations are internal references, not broken links.
 """
 
 from __future__ import annotations
