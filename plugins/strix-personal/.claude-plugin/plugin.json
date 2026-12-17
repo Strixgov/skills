@@ -9,6 +9,7 @@
   "homepage": "https://www.strixgov.com",
   "repository": "https://github.com/Strixgov/skills",
   "license": "MIT",
+  "icon": ".claude-plugin/icon.png",
   "keywords": [
     "governance",
     "ai-safety",

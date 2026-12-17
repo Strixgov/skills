@@ -8,6 +8,7 @@
   },
   "homepage": "https://www.strixgov.com",
   "license": "MIT",
+  "icon": ".claude-plugin/icon.png",
   "keywords": [
     "governance",
     "ai-agents",
