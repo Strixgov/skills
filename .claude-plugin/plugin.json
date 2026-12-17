@@ -1,7 +1,7 @@
 {
   "name": "strix-governance",
   "version": "0.2.12",
-  "description": "SGRF v1 governance-review skills for Claude Code \u2014 the system, change, and release lenses, plus strix-wire to wire a first governed action and govern-ai-egress to self-host governed AI egress. Advisory by default; runtime-aware when a Strix runtime is present.",
+  "description": "SGRF v1 governance-review skills for Claude Code \u2014 the system, change, and release lenses, plus strix-wire to wrap a first consequential call site in a client-level check (unsigned, and bypassable by a direct write that skips it) and govern-ai-egress to self-host governed AI egress. The three review lenses are advisory: they read and report, and change nothing. strix-wire's default Sandbox Mode contacts www.strixgov.com; its Offline Mode makes no network calls.",
   "author": {
     "name": "Strix",
     "url": "https://www.strixgov.com"

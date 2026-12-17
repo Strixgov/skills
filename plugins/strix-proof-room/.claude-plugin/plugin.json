@@ -3,7 +3,7 @@
   "name": "strix-proof-room",
   "displayName": "Strix Proof Room",
   "version": "0.5.4",
-  "description": "Scan an artifact, diagnose its governance gaps, apply the self-verification control surgically, and produce independently verifiable evidence \u2014 the page carries its signed bytes and checks them with WebCrypto in the reader browser, with no network at view time.",
+  "description": "Rewrite an HTML artifact so the Strix records it cites are checked in the reader's browser instead of merely asserted. Scans the page for claims nothing can check, fetches each cited record's proof bundle from Strix over HTTPS (or reads it from disk with --bundle-dir), and inlines the signed bytes so the page re-checks the signature with WebCrypto at view time, with no network call when it is read. It embeds records Strix already published; it produces no evidence of its own, and it establishes nothing about the rest of the page. Claim binding (PROVEN/ROADMAP) is enforced. No Strix account required. Requires Node.js 18+.",
   "author": {
     "name": "Strix",
     "email": "hello@strixgov.com",
