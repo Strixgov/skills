@@ -23,11 +23,10 @@ governance today operates upstream of the action (prompts, evals) or
 downstream (logs, post-hoc audit). Strix operates at the action itself.
 
 This package is the public-facing layer of #3 — the open proof primitive
-for that control. **Strix itself is never on the trust path** of this
-verifier. No account, SDK, or API key required. The verifier re-derives
-the signed bytes from the public proof API + JWKS and validates the
-Ed25519 signature using only `node:crypto` and `globalThis.fetch` — the
-same primitives a regulatory auditor would use.
+for that control. It is **a primitive, not the full Strix product** —
+the runtime kernel that produces these records is a commercial product.
+**Strix itself is never on the trust path** of this verifier. No
+account, SDK, or API key required.
 
 ```bash
 npx @strixgov/verifier@latest 5686
@@ -35,7 +34,7 @@ npx @strixgov/verifier@latest 5686
 
 Record `5686` is a real governance evidence record signed by the Strix
 kernel on 2026-05-15. Its signing key (`strix-prod-2026-05`) is published
-in the production JWKS and retained for the EU-AI-Act minimum 2-year
+in the production JWKS and retained for the EU AI Act minimum 2-year
 window — this command remains a reproducible demo for at least that long.
 
 By default the CLI queries:
@@ -52,43 +51,106 @@ verdict, no Strix server on the trust path. See the `visual` subcommand
 below for the matching CLI form.
 
 `@strixgov/verifier` is a **public reference implementation of AARM Core
-R6** (tamper-evident receipts) — the Cloud Security Alliance's open
-specification for runtime governance of autonomous AI actions. The full
-AARM mapping is in the Standards alignment section below.
+R5** (tamper-evident receipts) — the Cloud Security Alliance's open
+specification for runtime governance of autonomous AI actions. Full
+AARM mapping in the Standards alignment section below.
 
 ---
 
-## What this package does — and what it doesn't
+## What this package does — and what it does NOT do
 
 This package is a **verifier**, not an enforcer.
 
-| What this package does | What this package does NOT do |
+| What this package does | What it does NOT do |
 |---|---|
-| Re-derives the canonical bytes of a signed evidence record and checks the Ed25519 signature against the public JWKS. | Decide whether an AI action should be allowed to execute. |
+| Re-derives the canonical bytes of a signed evidence record and checks the Ed25519 signature against a public JWKS. | Decide whether an AI action is allowed to execute. |
 | Reports whether a record was produced by the holder of Strix's signing key. | Block, throttle, or revoke any agent's action at runtime. |
 | Walks the proof chain and checks per-record link integrity. | Issue execution tokens, evaluate policy, or hold approval state. |
-| Derives EU AI Act compliance flags from cryptographic outcomes (CI-5: never asserted). | Replace the runtime governance kernel that produced the record. |
-| Runs entirely offline once you have the record + JWKS snapshot. | Connect to Strix, hold credentials, or require an account. |
+| Derives EU AI Act compliance flags from cryptographic outcomes (never asserted). | Replace the runtime governance kernel that produced the record. |
+| Verifies offline against a local JWKS file (tool-gateway receipts) or online against `www.strixgov.com` (evidence records, approval artifacts). | Connect to Strix, hold credentials, or require an account. |
+| Proves what was supplied to it: the evidence, JWKS, and canonical payload. | Prove claims beyond the supplied artifacts. A signature confirms cryptographic provenance; it does not confirm that the underlying action was correct, ethical, or compliant with any policy the verifier wasn't given. |
 
-The distinction matters: **the verifier proves the control occurred. The
-runtime kernel makes the control happen.** A record that verifies tells you
-that *if* a control was applied at execution time, it was applied by the
-holder of the signing key whose public half is published at the JWKS URL.
-It doesn't tell you that a control *had to* be applied — that's a property
-of the system that produced the record, not a property of the signature.
+The distinction matters: **the verifier proves the control occurred.
+The runtime kernel makes the control happen.** A record that verifies
+tells you that *if* a control was applied at execution time, it was
+applied by the holder of the signing key whose public half is in the
+JWKS. It doesn't tell you that a control *had to* be applied — that's
+a property of the system that produced the record, not a property of
+the signature.
 
-If you're evaluating Strix as a runtime governance layer for autonomous AI,
-the verifier is the open, reproducible part of the trust chain — see
-[strixgov.com](https://www.strixgov.com) for the rest. If you're an auditor
-or regulator checking records that were already produced, the verifier is
-all you need.
+If you're evaluating Strix as a runtime governance layer for autonomous
+AI, the verifier is the open part of the trust chain — see
+[strixgov.com](https://www.strixgov.com) for the rest. If you're an
+auditor or regulator checking records that were already produced, the
+verifier is all you need.
+
+---
+
+## Status & Roadmap
+
+This package implements **Signed Evidence v1** verification. The
+cryptographic primitives (Ed25519, SHA-256, JWKS / RFC 7517) are stable
+and standards-based. The broader evidentiary architecture around them
+continues to evolve.
+
+**What's stable and shippable today:**
+
+- Ed25519 signature verification against a public JWKS.
+- SHA-256 canonical-payload hash reconstruction (13-field locked schema).
+- Per-record proof chain link verification.
+- Approval artifact + quorum verification (Phase 3).
+- Tool-gateway receipt + chain verification (offline).
+- Redacted-kid suffix matching for Gap-5 (`strix-***-YYYY-MM`).
+- Composite verification states (VERIFIED / LEGACY_UNSIGNED /
+  SIGNATURE_INVALID / SIGNING_KEY_UNKNOWN / HASH_MISMATCH /
+  COMPLIANCE_VIOLATION).
+
+**What's still evolving:**
+
+- **Historical key rotation semantics.** The current 2-year retention
+  window for retired kids satisfies EU AI Act minimums, but the
+  long-tail semantics (what happens to a kid 5+ years after retirement,
+  formal revocation list distribution) are still being designed.
+- **Visibility semantics.** Public records start at evidenceId 42 by
+  current policy. Records 1-41 exist in upstream systems but are not
+  published to the public verification surface. The decision rationale
+  for that boundary is documented in our internal CONSTRAINTS doc but
+  is not part of this package's public surface yet.
+- **Evidentiary readiness states.** The Gap 7 / UNAVAILABLE_RUNTIME
+  state for records signed post-SE-v1 but with the signer unreachable
+  at write time is partially surfaced. Reporting that distinct from
+  LEGACY_UNSIGNED is still in flight.
+- **Walk-to-genesis chain verification.** Per-record `proofChainHash`
+  links are cryptographically bound in every signed payload today.
+  A full chain walk from a given record to the genesis record is
+  on the roadmap but not yet surfaced in the public REST or CLI APIs.
+- **Cryptographic agent identity binding — verified elsewhere, not
+  here.** Identity binding is **AARM Core R6** (not an Extended
+  capability, as an earlier revision of this file said), and it has
+  shipped: agent actor attestation is live in production. What this
+  package provides is the canonical payload builder, so a third party
+  can reconstruct the exact signed bytes. It exports no verify function
+  and no CLI subcommand for attestations — `verifyActorAttestation` in
+  `@strixgov/sdk` does that. So this package covers Core R5 as a
+  reference implementation and does not, on its own, cover R6.
+
+**What we explicitly do not claim:**
+
+- This is not "the complete Strix product." It is the public
+  cryptographic surface of one.
+- "VERIFIED" is a statement about cryptographic provenance, not about
+  the substantive correctness of the underlying decision.
+- The verifier is at version 1.x and the canonical payload is at
+  schema v1. A future v2 of either surface will ship side-by-side
+  with v1 (no breaking flip) and the public communication will spell
+  out the migration window.
 
 ---
 
 ## Quick start
 
 ```bash
-# One-off verification, no install needed
+# One-off verification against production, no install needed
 npx @strixgov/verifier@latest 5686
 
 # Or install once for repeated use
@@ -99,12 +161,6 @@ strix-verify 5686
 **Requirements:** Node.js 18.17+ or 20 LTS+ (earlier 18.x had `globalThis.fetch`
 behind an experimental flag). **Zero runtime dependencies** — uses only Node's
 built-in `crypto` and global `fetch`.
-
-> **No outbound network access?** The `npx ... 5686` form fetches the
-> evidence record + JWKS from `strixgov.com`. If you're behind a corporate
-> firewall, in an air-gapped environment, or just want a fully offline
-> proof-of-concept, see the [Offline-only quick start](#offline-only-quick-start)
-> below.
 
 Expected output:
 
@@ -171,40 +227,25 @@ unchanged. This source fix does not update an installed or npm-published
 
 ---
 
-## Offline-only quick start
+## Offline verification — example fixtures
 
-For air-gapped environments, corporate firewalls that block
-`strixgov.com`, or anyone who just wants to prove the verifier never
-depends on a Strix-operated service: produce a receipt locally first,
-then verify it locally — no network calls in either direction.
+The `examples/` directory ships with self-contained fixtures that
+demonstrate every verification state without needing network access.
+Each fixture is signed with a **throwaway test key** (`examples/test-jwks.json`),
+not the production key — they demonstrate byte-for-byte verification
+semantics, not production identity.
 
-```bash
-# 1. Install the gateway (local-first; generates its own signing key)
-npm install -g @strixgov/tool-gateway
+| Fixture | Expected outcome | Demonstrates |
+|---|---|---|
+| `examples/verified.json` | `Status: VERIFIED` | Clean record + valid signature against test JWKS |
+| `examples/tamper-hash.json` | Signature invalid | `evidenceHash` byte mutated; canonical bytes diverge from signed |
+| `examples/wrong-key.json` | `SIGNING_KEY_UNKNOWN` | Record claims a kid not in the test JWKS |
+| `examples/mutation-signature.json` | `SIGNATURE_INVALID` | First signature byte flipped; cryptographic check fails directly |
 
-# 2. Initialize the local store (idempotent; creates ~/.strix-gateway/)
-npx strix-gateway init
-
-# 3. Export the public JWKS that the verifier will check signatures against
-npx strix-gateway keys jwks > ./public-jwks.json
-
-# 4. Produce a receipt by exercising the governed filesystem adapter once
-#    (see @strixgov/tool-gateway README for the 5-minute quickstart)
-
-# 5. Verify the chain — fully offline, no fetch() calls
-npx @strixgov/verifier chain ~/.strix-gateway/receipts.jsonl --jwks ./public-jwks.json
-```
-
-The verifier uses only `node:crypto` + the JWKS file you pointed it at.
-`globalThis.fetch` is never called in this path. Same Ed25519 +
-canonical-JSON math, same `N/N receipts VERIFIED` output. Anyone
-hand-verifying this against the source can confirm the path under
-[Programmatic API](#programmatic-api) → `verifyEvidenceRecord({ record,
-jwks })` — no network argument exists when both inputs are supplied.
-
-The same offline path works for `@strixgov/mcp-proxy` receipts (when
-`storagePath` is set, the proxy auto-persists the public JWK to
-`<storagePath>/keys/public-jwk.json` — point `--jwks` at that file).
+A small inline script in `examples/README.md` shows how to verify each
+fixture in a few lines of Node. Re-generation is documented; anyone can
+regenerate equivalent fixtures with a fresh throwaway key by running
+the documented procedure.
 
 ---
 
@@ -224,21 +265,26 @@ things — in this order, with no hidden state in between:
    `--jwks-base`.
 3. **Reconstructs the canonical 13-field signed payload.** Field order,
    types, and serialization are locked. Any drift in reconstruction
-   produces different bytes and fails the next step.
-4. **Verifies the Ed25519 signature.** `crypto.verify(null, canonicalBytes, publicKey, signature)`. Pass → the bytes were signed by the holder of the private key whose public half is in the JWKS.
-5. **Verifies the SHA-256 evidence hash.** Confirms the stored
-   canonical fields match the hash that was originally chained into
-   the proof chain. Pass → the record content hasn't been edited
-   since signing.
-6. **Reports pass/fail with the cryptographic details.** Default
-   output is human-readable; `--json` returns a machine-readable
-   object suitable for piping into auditing tooling.
+   produces different bytes and fails the next step. See
+   [CANONICAL_PAYLOAD.md](CANONICAL_PAYLOAD.md) for the locked schema.
+4. **Verifies the Ed25519 signature.** `crypto.verify(null, canonicalBytes, publicKey, signature)`.
+   Pass → the bytes were signed by the holder of the private key whose
+   public half is in the JWKS.
+5. **Verifies the SHA-256 evidence hash.** Confirms the stored canonical
+   fields match the hash that was originally chained into the proof
+   chain. Pass → the record content hasn't been edited since signing.
+6. **Reports pass/fail with the cryptographic details.** Default output
+   is human-readable; `--json` returns a machine-readable object
+   suitable for piping into auditing tooling.
 
 The math is the same as any Ed25519 + JWKS verification. The contract
 is: byte-for-byte canonical reconstruction must produce the bytes that
-were originally signed. The CLI also runs a similar (but distinct)
-5-step procedure for `approval <artifactId>` and `quorum <decisionId>`
-— see `strix-verify --help` for the full breakdown.
+were originally signed. See [GOLDEN_VECTORS.md](GOLDEN_VECTORS.md) for
+the byte-locked test vectors you can use to verify your own
+reimplementation.
+
+The CLI also runs a similar (but distinct) 5-step procedure for
+`approval <artifactId>` and `quorum <decisionId>` — see `strix-verify --help`.
 
 ---
 
@@ -253,11 +299,6 @@ were originally signed. The CLI also runs a similar (but distinct)
 | Tool-gateway receipts | `strix-verify receipt <file.json> --jwks <jwks.json>` | Offline (local file) |
 | Receipt chains | `strix-verify chain <file.jsonl> --jwks <jwks.json>` | Offline (local file) |
 | Visual Artifacts v1 (signed SVG cards) | `strix-verify visual <file.svg> [--jwks <jwks.json>]` | Offline / online (mixed) |
-| Agent Swarm v1 delegation graphs | `strix-verify swarm <swarmRunId> [--proof <file>] [--json]` | Online (proof API) / offline (`--proof`) |
-| Strix-CT v1 Merkle inclusion | `strix-verify ct inclusion <evidenceHash> [--ct-base <url>] [--proof <file>]` | Online (CT sequencer) / offline (`--proof`) |
-| Strix-CT v1 consistency between two STHs | `strix-verify ct consistency <sth1.json> <sth2.json> [--ct-base <url>] [--proof <file>]` | Online (CT sequencer) / offline (`--proof`) |
-| Consumer Trust Mark v1 grants | `strix-verify trustmark <grantId> [--proof-base <url>] [--jwks-base <url>] [--revocations <url>] [--json]` | Online (proof API) |
-| Offline proof bundle export (not verification — see the note in CLI usage) | `strix-verify proof export <evidenceId> [-o <path>] [--proof-base <url>] [--json]` | Online fetch, offline artifact |
 | Connected-mode wire envelopes | Programmatic: `verifyConnectedWireEnvelope(...)` | Inbound HTTP (server-side) |
 
 **Mode legend:**
@@ -273,7 +314,7 @@ were originally signed. The CLI also runs a similar (but distinct)
 > the package globally (`npm install -g @strixgov/verifier`). If you
 > haven't installed it, prefix every command with `npx --yes @strixgov/verifier@latest`
 > in place of `strix-verify`. For one-off verification, the npx form is
-> the recommended path — see the [Quick start](#quick-start) above.
+> the recommended path.
 
 ```bash
 # Online: verify a single hosted evidence record
@@ -288,30 +329,16 @@ strix-verify 5686 --include-attestations
 strix-verify approval <approval-artifact-id>
 
 # Online: verify a full quorum chain for a decision
-# decisionId is also a cuid string, identifying the underlying decision
-# whose approval chain you want to walk.
+# decisionId is also a cuid string identifying the underlying decision.
 strix-verify quorum <decision-id>
 
-# Online: independently verify an Agent Swarm v1 delegation graph.
-# Fetches GET /api/public/proof/swarm/<swarmRunId> and re-derives the swarm
-# integrity verdict with the verifier's OWN SCJ v1 canonicalization, Ed25519
-# edge-signature checks, and SW-2/SW-5 attenuation algebra (zero shared code
-# with @strixgov/sdk). Reports agreesWithServer.
-strix-verify swarm <swarm-run-id>
-
-# Offline: verify a swarm run from a saved proof JSON (no network)
-strix-verify swarm <swarm-run-id> --proof ./swarm-proof.json --json
-
-# Offline: verify a local tool-gateway receipt
-# `receipt.json` is produced by your local @strixgov/tool-gateway —
-# see that package's docs for the export command. The JWKS is exported
-# separately from the gateway.
-npx @strixgov/tool-gateway keys jwks > ./public-jwks.json
-strix-verify receipt ./receipt.json --jwks ./public-jwks.json
+# Offline: verify a shipped tool-gateway receipt fixture
+strix-verify receipt ./examples/receipt-verified.json --jwks ./examples/test-jwks.json
+# (For offline evidence-record verification, the `receipt` subcommand
+# uses a different schema. Use the programmatic API instead — see
+# examples/README.md for the 6-line snippet.)
 
 # Offline: walk an append-only receipt chain
-# `receipts.jsonl` is newline-delimited JSON — one receipt per line,
-# in chain order. Produced by the tool-gateway when chain mode is on.
 strix-verify chain ~/.strix-gateway/receipts.jsonl --jwks ./public-jwks.json
 
 # Verify a Visual Artifacts v1 SVG (browser parity with verify.strixgov.com).
@@ -347,383 +374,123 @@ strix-verify 5686 \
 For evidence records, the verifier reports three cryptographic checks
 independently. Their conjunction is the `Status` field.
 
-- **VERIFIED** — signature + hash + presence all valid against a
-  recognized public JWK. The record is exactly what was signed by the
-  Strix kernel.
-- **COMPLIANCE_VIOLATION** — record claims to be signed but the
-  signature does not validate. *Action: treat as critical. Either the
-  bytes were tampered with after signing, or your verifier is below
-  1.9.3 and hitting the response-flatten regression. Upgrade and
-  retry; if still failing, file an issue.*
-- **UNSIGNED** — record exists but carries no signature. *Action:
-  cryptographic verification is not possible for this record.
-  Hash-chain integrity may still be checkable via the
-  `proofChainHash` field, but provenance is not.*
-- **LEGACY_UNSIGNED** — record predates the migration that introduced
-  Ed25519 signing. *Action: same as UNSIGNED but distinguished by a
-  configured cutoff ID. Trust is by historical attestation, not by
-  cryptographic verification.*
-
-For approval artifacts and quorum, the same discipline applies, plus
-chain continuity (`previousArtifactHash` walks back to genesis without
-gaps) and quorum-met assertion.
+| Status | Meaning | What to do |
+|---|---|---|
+| **VERIFIED** | Signature and API-to-envelope binding passed; any performed content-hash check passed. Consult verificationScope. Chain continuity is not checked in single-record mode. | Rely only on the reported verification scope and supplied JWKS. |
+| **UNSIGNED** | The record has no signature column populated. | Treat as audit-only; not cryptographically verifiable. |
+| **LEGACY_UNSIGNED** | The record predates Signed Evidence v1 (April 2026). | Same as UNSIGNED but explicitly historical. |
+| **SIGNING_KEY_UNKNOWN** | The kid on the record isn't in the JWKS. | Check the JWKS retention policy; if the kid should be there during the 2-year retention window, file an issue. |
+| **SIGNATURE_INVALID** | Signature present but Ed25519 verification failed. | The record was tampered with after signing, OR the verifier itself has a reconstruction bug. Upgrade to the latest verifier first; if still failing on a record strix reports as VERIFIED, file an issue with the record ID. |
+| **HASH_MISMATCH** | Signature is valid but the canonical hash diverged. | Same triage as SIGNATURE_INVALID. |
+| **COMPLIANCE_VIOLATION** | Composite of the above — record fails one of the structural cryptographic checks. | Same triage as SIGNATURE_INVALID. |
 
 ### Exit codes
 
-| Code | Meaning |
+| Exit | Meaning |
 |---|---|
-| `0` | VERIFIED |
-| `1` | FAILED (signature, hash, or chain broken — i.e. COMPLIANCE_VIOLATION) |
-| `2` | ERROR (network failure, JWKS unreachable, key not found, malformed input, record not found) |
-
-"Record not found" exits `2` (operational error), not `1` (verification
-failure). The distinction matters: nothing was verified, so nothing
-failed verification.
-
----
-
-## Programmatic API
-
-Everything the CLI does is a thin wrapper around the public exports:
-
-```js
-import {
-  // Hosted evidence
-  verify,
-  fetchEvidence,
-  fetchPublicKey,
-  buildCanonicalPayload,
-  verifySignature,
-  verifyHash,
-
-  // Approval artifacts
-  verifyApprovalArtifact,
-  verifyApprovalQuorum,
-  fetchApprovalArtifact,
-  fetchApprovalQuorum,
-  buildApprovalCanonicalPayload,
-  approvalCanonicalHash,
-
-  // Linked attestations (E1.5)
-  verifyAttestation,
-  fetchAttestationsForEvidence,
-  computeAttestationCompositeStatus,
-  verifyWithAttestations,
-
-  // Actor attestations (payload builder only — verification lives elsewhere)
-  //   The capability itself has SHIPPED (AARM Core R6, live in production
-  //   since 2026-07-11). What this package provides is the canonical payload
-  //   builder, so a third party can reconstruct the exact signed bytes.
-  //   It exports no verify function and no CLI subcommand for attestations —
-  //   use `verifyActorAttestation` from `@strixgov/sdk` to check one.
-  buildActorAttestationPayload,
-
-  // Tool-gateway receipts + chains
-  verifyReceipt,
-  verifyReceiptChain,
-  buildReceiptCanonicalPayload,
-
-  // Tool-gateway chain snapshots
-  verifySnapshot,
-  buildSnapshotCanonicalPayload,
-
-  // Tool-gateway connected mode
-  verifyConnectedWireEnvelope,
-  SUPPORTED_WIRE_VERSIONS,
-
-  // Visual Artifacts v1 (browser parity with verify.strixgov.com)
-  verifyVisual,
-  extractVisualMetadata,
-
-  // Agent Swarm v1 delegation graphs
-  verifySwarm,
-
-  // Strix-CT v1 (Merkle inclusion / consistency)
-  verifyCtInclusion,
-  verifyCtConsistency,
-
-  // Consumer Trust Mark v1 (TM-1)
-  verifyTrustMark,
-  verifyTrustMarkGrant,
-  resolveTrustMarkCoverageFromGrant,
-
-  // Offline proof bundle export (fetch + write only — NOT verification,
-  // see the CLI usage note above)
-  exportOfflineBundle,
-
-  // Compatibility helper covering hosted + receipt in one call
-  verifyToolGatewayProof,
-} from "@strixgov/verifier";
-```
-
-Hosted evidence (online):
-
-```js
-const result = await verify(5686);
-if (result.verificationStatus === "VERIFIED") {
-  console.log("Evidence is cryptographically valid");
-}
-```
-
-Tool-gateway receipt (offline — no network):
-
-```js
-import fs from "node:fs/promises";
-import { verifyReceipt } from "@strixgov/verifier";
-
-const receipt = JSON.parse(await fs.readFile("./receipt.json", "utf8"));
-const jwks    = JSON.parse(await fs.readFile("./public-jwks.json", "utf8"));
-
-const result = await verifyReceipt(receipt, { jwks });
-console.log(result.verificationStatus); // "VERIFIED" | ...
-```
-
-Connected-mode inbound HTTP envelope (kernel side):
-
-```js
-import { verifyConnectedWireEnvelope } from "@strixgov/verifier";
-
-app.post("/strix/sync", (req, res) => {
-  const result = verifyConnectedWireEnvelope({
-    body:           req.rawBody,
-    signatureHeader: req.headers["x-strix-signature"],
-    apiKey:         process.env.STRIX_API_KEY,
-  });
-  if (!result.valid) return res.status(401).end();
-  // ... persist req.body.payload ...
-});
-```
+| 0 | VERIFIED |
+| 1 | Verification failed (any non-VERIFIED status that isn't an error) |
+| 2 | Error (network, missing key, malformed input) |
 
 ---
 
 ## Trust model
 
-**The trust root is the public JWKS at
-`https://www.strixgov.com/.well-known/strix-jwks.json`.** The verifier
-never reaches anywhere else for the keys that gate validation.
+The verifier is engineered to **not depend on Strix's existence** for its
+trust path. The only inputs to a verification are:
 
-**Stability guarantees:**
-- The JWKS endpoint is a versioned public contract.
-- Keys are retained for a **minimum of 2 years** after rotation
-  (EU AI Act minimum retention). Records signed under a rotated kid
-  remain verifiable for at least that window.
-- Cache-Control on the JWKS response includes `s-maxage=60` (alongside a
-  longer client-side `max-age` — 300s for the full set, 3600s for a
-  single-key lookup), so an intentional key change is globally visible
-  at the CDN edge within ~1 minute even if an individual client's own
-  cache holds the response longer.
-- New keys are announced via the production CHANGELOG before rotation.
+1. The signed evidence record (canonical fields + Ed25519 signature).
+2. The matching public key, fetched from a public JWKS endpoint.
+3. Standard Node.js `crypto` primitives.
 
-**What the verifier reads — and what it ignores:**
-- Canonical fields are reconstructed from the stored record's `fields.*`
-  block. The convenience top-level fields in the API response are for
-  display and routing only and are NEVER used for canonical
-  reconstruction.
-- Environment, tenant ID, and signing key ID come from the signed
-  record itself — never from `process.env` or other ambient context.
-- Compliance flags (EU AI Act Art. 12 / 14 / 28) are *derived* from
-  verification outcomes, not asserted by the verifier.
+Three stability guarantees on the JWKS surface:
 
-**For tool-gateway receipts**, the trust root is your local gateway's
-exported JWKS (`strix-gateway keys jwks`). The verifier never reaches
-out to a network in this mode — `--jwks` is a local file you control.
+- **2-year minimum retention** for historic kids (EU AI Act Article 12 / 28).
+- **No kid reuse** — once a kid is published, the same string never refers to a different keypair.
+- **Cache headers** (`s-maxage=60`) deliberately short so revocations propagate within a minute.
+
+If you snapshot the JWKS today and a record signed today, you can verify
+that record forever — even without re-fetching anything. The verifier
+supports this via the `receipt`/`chain` subcommands (with `--jwks` pointing
+at a local file). Evidence-record verification currently requires the
+online proof API; offline evidence-record verification with the
+programmatic API and a local snapshot is supported and documented in
+[`examples/README.md`](examples/README.md).
+
+---
+
+## Documentation
+
+| Document | What it covers |
+|---|---|
+| [JWKS.md](JWKS.md) | JWKS public contract: endpoint, key format, retention, redaction, rotation. |
+| [CANONICAL_PAYLOAD.md](CANONICAL_PAYLOAD.md) | Signed Evidence v1 13-field schema, field-by-field. Required reading for anyone reimplementing the canonical builder. |
+| [GOLDEN_VECTORS.md](GOLDEN_VECTORS.md) | Byte-locked test vectors. Reproduce our results in your own language / runtime. |
+| [SECURITY.md](SECURITY.md) | Responsible disclosure flow. |
+| [CONTRIBUTING.md](CONTRIBUTING.md) | How to file issues and PRs. |
+| [MIRROR.md](MIRROR.md) | Where the source of truth lives and how the public release is synchronized. |
+| [CHANGELOG.md](CHANGELOG.md) | Version history. |
 
 ---
 
 ## Standards alignment
 
-Strix is listed in the Cloud Security Alliance AARM Builders Registry
-with status **Aligned**. AARM (Autonomous Action
-Runtime Management) is the CSA-led specification for governing AI agents
-at execution time. The full specification text lives at
-[aarm.dev](https://aarm.dev/) (donated to CSA by Vanta, paper [arXiv:2602.09433](https://arxiv.org/abs/2602.09433)).
+Strix is listed in the [Cloud Security Alliance AARM Builders Registry][csa-aarm-wg]
+with status **Aligned**. AARM (Autonomous Action Runtime Management) is
+the CSA-led specification for governing AI agents at execution time. The
+full specification text lives at [aarm.dev](https://aarm.dev/) (donated to
+CSA by Vanta, paper [arXiv:2602.09433](https://arxiv.org/abs/2602.09433)).
 
 `@strixgov/verifier` is a **public reference implementation of AARM
 Core R5** — tamper-evident receipts independently verifiable using
 Ed25519 + JWKS, with no vendor trust path.
 
-**Core R6 (identity binding) has shipped, but not in this package.**
-This package exports `buildActorAttestationPayload` — the canonical
-payload builder, so a third party can reconstruct the exact signed
-bytes — and nothing else for R6: there is no verify function and no
-CLI subcommand here. Verification of an actor attestation lives in
-`@strixgov/sdk` (`verifyActorAttestation`, 8 rules / 11 reason codes).
+**Core R6 (identity binding) has shipped, but not in this package** —
+this package builds the canonical attestation payload; verification
+lives in `@strixgov/sdk`. Walk-to-genesis chain verification remains on
+the published roadmap.
 
-The map below rates the **Strix platform**, not this package alone: a
-verifier verifies, it does not intercept execution or evaluate policy.
-Where a row is satisfied by a sibling package, the row says so.
-
-> **Numbering note.** An earlier revision of this README mapped R5 to
-> "enforcement (allow / deny / defer)" and R6 to "tamper-evident
-> receipts," and listed identity binding as an unshipped *Extended*
-> capability. AARM has since renumbered. The tables below follow the
-> current published spec, in which **R5 is tamper-evident receipts** and
-> **R6 is identity binding** — and identity binding has shipped.
-
-### AARM Core (R1–R6, MUST) — alignment map
-
-| AARM Core Requirement | Strix implementation | Alignment |
-|---|---|---|
-| **R1 — Pre-execution interception** | Execution Boundary wraps every governed capability; mutations don't run until evaluation completes. | ✅ Full |
-| **R2 — Context accumulation** | Canonical 13-field payload binds session, environment, tenant, actor, and capability into a single SHA-256 hash. | ✅ Full |
-| **R3 — Policy evaluation with intent alignment** | Deterministic, content-addressable PolicyEngine (`sha256:…` version hash from canonical rule set). Same inputs → same decision, every time. | ✅ Full |
-| **R4 — Authorization decisions** | Three of AARM's five decision values ship as first-class outcomes: allow, deny, and step-up (with quorum, self-approval refusal, payload-bound re-approval). The authority itself is a single-use, payload-bound, scope-bound token — 5-minute default TTL, atomic redemption, revocable mid-flight. **DEFER** exists as durable state rather than a verdict. **MODIFY** is deliberately absent. See the note below. | ⚠️ 3 of 5 |
-| **R5 — Tamper-evident receipts** | Ed25519-signed evidence records, locked 13-field canonical payload, SHA-256 hash chain. Reordering any field invalidates every signature. This package is the public reference implementation, and two further independent implementations must agree with it on a byte-locked corpus or the build fails. | ✅ Full |
-| **R6 — Identity binding** | Agent actor attestation ships as a sibling artifact joined to the evidence record and signed by the producer that holds the agent key — the console validates and persists but never signs, so a call site cannot mint its own identity. Live in production since 2026-07-11. Verified by `@strixgov/sdk`, **not** by this package — see above. **Ceiling:** closes a lying call site and a credential-class mismatch; does *not* cover an agent driving an authenticated human's browser session, which is a separate unbuilt capability. No claim of detecting AI impersonation of users is authorized. | ✅ Full — verified in a sibling package |
-
-**On R4.** The two absent decision values are positions, not oversights.
-`DEFER` is modeled as durable state because a verdict meaning "not yet"
-belongs to a state machine rather than a policy engine. `MODIFY` is
-refused because authorization binds to the payload's content address —
-a modified payload is structurally a *new* proposal, and mutate-and-resume
-would break the binding that makes the receipt meaningful. Both are open
-to challenge, which is why they are published as a rating rather than a
-checkmark.
-
-### AARM Extended (R7–R9, SHOULD) — alignment map
-
-| AARM Extended requirement | Strix implementation | Alignment |
-|---|---|---|
-| **R7 — Semantic distance tracking** | A sequence-divergence detector runs over a declared list of sensitive action pairs and emits an advisory signal when a run departs from it. Live in production; the signal vocabulary has no permissive member, so a signal can only ever tighten a verdict. **Not** semantic distance in an embedding sense — this measures divergence from a declared list, not from an inferred intent. | ⚠️ Partial |
-| **R8 — Telemetry export** | Governed export of already-signed rows into a content-addressed manifest that is explicitly *unsigned* and carries `completeness: NOT_PROVEN` — it never claims to be the whole record. Each row's own signature is re-verified rather than trusted from a presented verdict. Protected classifications are barred fail-closed, and an *unknown* classification is treated as protected. | ✅ Full |
-| **R9 — Least privilege enforcement** | Exact-match capability scope, single-use tokens, monotonic attenuation (a child grant is a strict subset of its parent on every axis; widening is refused by name), and exhaustible budgets re-derived from persisted history at point of use rather than read from a counter. | ✅ Full |
-
-### Additional capabilities beyond the AARM requirement set
-
-| Capability | Strix implementation | Alignment |
-|---|---|---|
-| Approval workflows & quorum | Phase 3 approval artifacts (9-field canonical) + quorum verification with chain continuity. `strix-verify approval <id>` and `strix-verify quorum <id>` exercise this. | ✅ Full |
-| Forensic reconstructibility / offline verification | Public JWKS at `/.well-known/strix-jwks.json` (2-year retention). Tool-gateway receipts + chains verify against a local JWKS file with no network access. | ✅ Full |
-| Receipt chaining & auditability | `proofChainHash` cryptographically bound in every Ed25519-signed payload; per-record link integrity verifies today. Walk-to-genesis traversal is on the public-API roadmap. | ✅ Per-record · ⚠️ Walk-to-genesis on roadmap |
-
-**Status disclaimer.** "Aligned" in registry terms means the
-implementation maps to AARM's written runtime-governance criteria — it
-is not the same as "AARM Compliant," which requires CSA's conformance
-testing protocol. Strix tracks the AARM working group and intends to
-pursue formal conformance testing once that protocol publishes.
+> **Numbering note.** An earlier revision of this file mapped R6 to
+> tamper-evident receipts and listed identity binding as an unshipped
+> *Extended* capability. AARM has since renumbered: **R5 is
+> tamper-evident receipts, R6 is identity binding**, and identity
+> binding has shipped.
 
 A companion mapping of AARM expectations to Strix engineering primitives
 lives at [strixgov.com/partners/aarm](https://www.strixgov.com/partners/aarm).
-That page pairs each expectation with the primitive that implements it; it is
-deliberately not organized by requirement number.
+That page is deliberately **not** organized by requirement number — it pairs
+each expectation with the primitive that implements it, and the
+requirement-numbered view is the table above.
 
----
-
-## Glossary
-
-- **Evidence record** — A row in Strix's governance kernel describing
-  one governed decision (allow / deny / escalate / error) and its
-  context (actor, capability, policy version, timestamps).
-- **Canonical payload** — The 13-field JSON byte string that gets
-  signed. Order, types, and serialization are locked — re-derivation
-  must produce byte-identical output.
-- **Signing key ID (`kid`)** — Identifies which Ed25519 key signed a
-  record. Format: `strix-<env>-<YYYY-MM>` (e.g. `strix-prod-2026-05`).
-- **JWKS** — JSON Web Key Set, RFC 7517. Standard format for publishing
-  Ed25519 public keys. Strix's JWKS is at
-  `/.well-known/strix-jwks.json`.
-- **Approval artifact** — A signed record of an approval action
-  (e.g. a reviewer signing off on a HIGH-risk decision).
-- **Quorum** — Multi-approver chain verification: walks a chain of
-  approval artifacts backward to genesis and asserts quorum policy
-  was met.
-- **Attestation** — A sibling artifact joined to an evidence record
-  by `evidenceId`. Linked attestations (E1.5, available today) carry
-  contextual claims about the underlying decision. Actor attestations
-  (cryptographic agent identity binding, AARM Core R6) have shipped and
-  are live in production; this package builds their canonical payload
-  but does not verify them — `verifyActorAttestation` in `@strixgov/sdk`
-  does.
-- **Tool-gateway receipt** — A signed record of a single tool
-  invocation by an AI agent, produced by the
-  `@strixgov/tool-gateway` package. Verifiable offline against the
-  gateway's own JWKS.
-- **Wire envelope** — The HTTP body format for connected-mode push
-  from `@strixgov/tool-gateway` to a kernel. Includes replay-defense
-  (timestamp + nonce + HMAC).
-
----
-
-## Troubleshooting
-
-| Symptom | Likely cause | Fix |
-|---|---|---|
-| `Error: No Record Found` (exit 2) | The ID doesn't exist in the proof API | Double-check the ID; try the `evidenceHash` instead of the numeric ID |
-| `COMPLIANCE_VIOLATION` on a record that strix's own surfaces report healthy | Verifier version below 1.10.0 (response-flatten or canonical-reconstruction regression) | `npx clear-npx-cache && npx @strixgov/verifier@latest <id>` |
-| `Error: Key not found in JWKS: <kid>` (exit 2) | The signing key's kid isn't in the JWKS | Check `https://www.strixgov.com/.well-known/strix-jwks.json` directly. If the kid genuinely isn't there during the 2-year retention window, the retention policy is breached — please file an issue |
-| `Network error fetching … [ENOTFOUND] …` (exit 2) | DNS lookup failed for `www.strixgov.com` | Check your resolver and any corporate DNS overrides; ensure the host isn't on an internal-only domain list |
-| `Network error fetching … [ECONNREFUSED] …` (exit 2) | A proxy or firewall is blocking outbound HTTPS to `www.strixgov.com` | Add `www.strixgov.com` to your outbound allowlist, or run from an unrestricted network. There is no offline mode for hosted records — see [Offline tool-gateway verification](#what-can-be-verified) if you need air-gapped operation |
-| `Network error fetching … [ETIMEDOUT] …` (exit 2) | Proxy / VPN that silently drops outbound HTTPS, or unreachable host | Same as ECONNREFUSED. If you must verify from inside a restrictive network, run the CLI against a mirror you control via `--proof-base` and `--jwks-base` |
-| `Network error fetching … TLS verification failed` (exit 2) | TLS-intercepting proxy without its root CA installed in Node's trust store | Install the proxy's root CA before retrying. Do NOT use `NODE_TLS_REJECT_UNAUTHORIZED=0` — that disables TLS validation globally and breaks the verifier's trust path |
-| `Proof API fetch failed: HTTP 5xx` (exit 2) | Transient strix-platform issue | Retry in a few minutes |
-| `Signature valid: false` while hash + presence are true | Either canonical reconstruction is wrong (verifier bug) or the record was tampered with after signing | Upgrade to latest verifier; if still failing on records strix reports as VERIFIED, file an issue |
-| Clock skew warnings on tool-gateway connected-mode envelopes | Local clock drift > 5 minutes from the gateway | Sync system clock (NTP). The verifier rejects timestamps outside that window as replay defense |
+[csa-aarm-wg]: https://cloudsecurityalliance.org/research/working-groups/ai-systems-management
 
 ---
 
 ## Versioning
 
-This package is the cryptographic surface; we version it independently
-of the Strix Console / Academy backend.
+This package follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-Schema changes are handled by dispatch on `schemaVersion` rather than
-rewrites — older records remain verifiable by older verifier versions.
-This is a load-bearing property for long-horizon audits.
+- **Patch (`1.9.x`)**: bug fixes, error-message improvements, doc updates. No behavior change to the verification outcome of an already-passing record.
+- **Minor (`1.x.0`)**: additive features (new subcommand, new state, new endpoint surface). Existing verification logic unchanged.
+- **Major (`x.0.0`)**: locked schema change (e.g., Signed Evidence v2). Will ship side-by-side with v1 — never a hard cutover. Migration window documented in the gate report.
 
-Full release history:
-[CHANGELOG.md](https://github.com/Strixgov/strix/blob/main/CHANGELOG.md).
-
-**Upgrade urgency:** if you're on a version below **1.10.0**, upgrade now.
-Versions 1.9.2 and 1.9.3 each patched a verification regression in the
-response-flatten logic; 1.10.0 added a `signedPayload`-direct path that
-bypasses canonical-reconstruction fragility (`schemaVersion` number vs
-string, `regulatoryContext` key ordering, `sourceApp` discriminator).
-All three regression classes affected every signed record on the hosted
-proof surface; pre-1.10.0 verifiers will produce `COMPLIANCE_VIOLATION`
-against records that are in fact correctly signed.
-
----
-
-## Source and contributing
-
-- **Source code:** [github.com/Strixgov/strix](https://github.com/Strixgov/strix)
-- **Issue tracker:** [github.com/Strixgov/strix/issues](https://github.com/Strixgov/strix/issues)
-- **Pull requests welcome.** The verifier is intentionally small (~1500
-  lines, zero dependencies) so review is tractable.
-
-When filing a bug, include:
-- the `evidenceId` or `evidenceHash` you ran the verifier against
-- the full CLI output (including the `Verification Results` block)
-- the verifier version (`npx @strixgov/verifier --version`)
-- whether strix's own status page or internal tooling reports the
-  record as healthy
-
-We treat verification regressions as critical bugs.
-
----
-
-## Security / responsible disclosure
-
-If you discover a cryptographic vulnerability — a way to produce
-forged signatures, a side-channel revealing key material, a
-canonical-payload ambiguity allowing two distinct inputs to produce
-the same signature, or any other failure of the verifier's claimed
-guarantees — please report **privately** via GitHub Security
-Advisories:
-
-[github.com/Strixgov/strix/security/advisories/new](https://github.com/Strixgov/strix/security/advisories/new)
-
-Do not file these as public issues. We respond within 48 hours and
-credit reporters in release notes unless they request otherwise.
+**Upgrade urgency:** any release ≥ 1.9.3 includes the response-flatten
+correctness fixes from May 2026. If you see `COMPLIANCE_VIOLATION` on
+records that Strix's own UI reports as `VERIFIED`, run
+`npx clear-npx-cache && npx @strixgov/verifier@latest <id>` to ensure
+you're on the latest.
 
 ---
 
 ## License
 
-[MIT](https://github.com/Strixgov/strix/blob/main/LICENSE) © Velaris Group, 2026.
+MIT. See [LICENSE](LICENSE).
 
-The cryptographic primitives are standard (Ed25519 / SHA-256 / RFC 7517
-JWKS) — this package is a thin, audited wrapper around them, published
-so verification cannot be gated on Strix's continued cooperation or
-existence.
+The verifier is intentionally permissively licensed so it can be
+embedded in audit tooling, regulatory pipelines, security review
+infrastructure, and any other system that benefits from being able to
+independently confirm Strix's cryptographic claims. **Verification
+should never be gated on Strix's existence as a company.** If Strix
+shuts down tomorrow, the JWKS snapshot and the canonical-payload schema
+keep every retained record verifiable.
 
