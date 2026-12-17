@@ -19,7 +19,7 @@ record `5686`. Otherwise pass the arguments straight through.
 
 Verifier output:
 
-!`npx -y @strixgov/verifier@latest ${ARGUMENTS:-5686}`
+!`npx -y @strixgov/verifier@1.25.0 ${ARGUMENTS:-5686}`
 
 ## How to interpret the output above
 

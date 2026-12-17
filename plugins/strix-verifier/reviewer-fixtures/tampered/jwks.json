@@ -1,0 +1,16 @@
+{
+  "keys": [
+    {
+      "kty": "OKP",
+      "crv": "Ed25519",
+      "kid": "strix-plugin-conformance-2026-01",
+      "x": "Z-KrMWjt0tvgS00rgPvLR_GFsPZAZhAo7ENtP910Qrw"
+    },
+    {
+      "kty": "OKP",
+      "crv": "Ed25519",
+      "kid": "strix-plugin-conformance-2026-07",
+      "x": "u1ZDCc5rbp6gNcrrpFbbeC0uB5viNV4cYQEeAsRlSbQ"
+    }
+  ]
+}

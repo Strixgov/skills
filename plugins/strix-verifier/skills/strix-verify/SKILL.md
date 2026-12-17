@@ -23,7 +23,7 @@ unless local `--proof`/`--jwks` files are given):
 If the wrapper is unavailable, fall back to the published package:
 
 ```
-npx -y @strixgov/verifier@latest <args>
+npx -y @strixgov/verifier@1.25.0 <args>
 ```
 
 If no target is given, verify the public sample evidence record `5686`.

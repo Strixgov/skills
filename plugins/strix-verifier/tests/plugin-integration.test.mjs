@@ -128,6 +128,18 @@ test("MCP server: real subprocess responds to initialize -> tools/list -> tools/
   assert.ok(Array.isArray(byId[2].result.tools) && byId[2].result.tools.length === 3);
   assert.deepEqual(byId[2].result.tools.map((t) => t.name).sort(), ["strix_verify", "strix_verify_record", "strix_verify_swarm"]);
   assert.deepEqual(byId[3].result, {});
+
+  // Directory requirement: every tool declares accurate MCP annotations. The
+  // verifier only reads (record/JWKS fetches, local files) and never writes or
+  // deletes; it may contact the configured proof host, hence openWorldHint.
+  for (const tool of byId[2].result.tools) {
+    assert.ok(tool.annotations, `${tool.name} must declare annotations`);
+    assert.equal(tool.annotations.readOnlyHint, true, `${tool.name} readOnlyHint`);
+    assert.equal(tool.annotations.destructiveHint, false, `${tool.name} destructiveHint`);
+    assert.equal(tool.annotations.idempotentHint, true, `${tool.name} idempotentHint`);
+    assert.equal(tool.annotations.openWorldHint, true, `${tool.name} openWorldHint`);
+    assert.ok(tool.annotations.title, `${tool.name} title`);
+  }
 });
 
 // ---------------------------------------------------------------------------

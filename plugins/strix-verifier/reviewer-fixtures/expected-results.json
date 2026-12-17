@@ -1,0 +1,5 @@
+{
+  "example_1_public_record": {"command": "strix-verify 5686 --json", "requires_network": true, "expected": "Real verdict from www.strixgov.com; NOT PRE-RECORDED. Reviewer compares the verdict and exit code to the live result. Exit 0 = VERIFIED, 1 = FAILED, 2 = cannot verify (e.g. no network)."},
+  "example_2_tampered": {"command": "strix-verify receipt tampered/receipt.json --jwks tampered/jwks.json --json", "requires_network": false, "expected_exit_code": 1, "expected_verificationStatus": "TAMPERED", "signatureValid": false, "hashValid": false},
+  "example_3_offline": {"command": "strix-verify receipt offline/receipt.json --jwks offline/jwks.json --json", "requires_network": false, "expected_exit_code": 0, "expected_verificationStatus": "VERIFIED", "signatureValid": true, "hashValid": true}
+}

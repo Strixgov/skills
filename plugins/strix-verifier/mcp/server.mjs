@@ -48,6 +48,13 @@ const SERVER_INFO = { name: "strix-verifier", version: PLUGIN_MANIFEST.version |
 const TOOLS = [
   {
     name: "strix_verify",
+    annotations: {
+      title: "Verify a Strix artifact",
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: true
+    },
     description:
       "Independently verify any Strix governance artifact by passing raw @strixgov/verifier CLI arguments. " +
       "Examples of args: [\"5686\"] (evidence record), [\"approval\",\"<id>\"], [\"quorum\",\"<decisionId>\"], " +
@@ -68,6 +75,13 @@ const TOOLS = [
   },
   {
     name: "strix_verify_record",
+    annotations: {
+      title: "Verify a Strix evidence record",
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: true
+    },
     description:
       "Convenience: verify a single Strix evidence record by its evidenceId. Optionally override the proof/JWKS " +
       "base URL for a custom deployment. Returns verdict + exit code + raw result.",
@@ -83,6 +97,13 @@ const TOOLS = [
   },
   {
     name: "strix_verify_swarm",
+    annotations: {
+      title: "Verify a Strix agent-swarm run",
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: true
+    },
     description:
       "Convenience: verify an agent-swarm run by its swarmRunId (re-derives the delegation-chain verdict). " +
       "Optionally override the base URL. Returns verdict + exit code + raw result.",
