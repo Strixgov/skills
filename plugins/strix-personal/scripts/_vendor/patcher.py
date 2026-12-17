@@ -192,6 +192,91 @@ def _plan_python(indent: str, lhs: str, rhs: str, cap: str) -> str:
     )
 
 
+# ── Enclosing-function async check (TS/JS) ──────────────────────────────────
+# The wrap emits `await governedAction(...)`. In a function that is not async
+# that does not parse, and simply dropping the `await` is worse: the
+# destructuring would bind a Promise and `result` would be undefined at every
+# call site. So an enclosing function that is not async is REFUSED, the same
+# way a multi-line or ambiguous call site already is.
+
+_JS_FN_HEADER_RE = re.compile(
+    r"(?:"
+    r"(?P<a1>\basync\s+)?function\b[^(){}]*\([^()]*\)\s*$"  # function f(...)
+    r"|(?P<a2>\basync\s*)?\([^()]*\)\s*=>\s*$"  # (a, b) => {
+    r"|(?P<a3>\basync\s+)?[A-Za-z_$][\w$]*\s*=>\s*$"  # x => {
+    r"|(?P<a4>\basync\s+)[A-Za-z_$][\w$]*\s*\([^()]*\)\s*$"  # async method(...)
+    r"|(?P<a5>)[A-Za-z_$][\w$]*\s*\([^()]*\)\s*$"  # method(...)
+    r")"
+)
+
+
+def _blank_js_literals(text: str) -> str:
+    """Return ``text`` with string, template and comment CONTENT blanked.
+
+    Length and newlines are preserved, so offsets stay valid. Used so a brace
+    inside a string cannot skew the enclosing-block walk.
+    """
+    out = list(text)
+    i, n = 0, len(text)
+    while i < n:
+        c = text[i]
+        if c in "\"'`":
+            quote, j = c, i + 1
+            while j < n:
+                if text[j] == "\\":
+                    j += 2
+                    continue
+                if text[j] == quote:
+                    break
+                if text[j] != "\n":
+                    out[j] = " "
+                j += 1
+            i = j + 1
+            continue
+        if c == "/" and i + 1 < n and text[i + 1] == "/":
+            while i < n and text[i] != "\n":
+                out[i] = " "
+                i += 1
+            continue
+        if c == "/" and i + 1 < n and text[i + 1] == "*":
+            j = text.find("*/", i + 2)
+            j = n if j == -1 else j + 2
+            for k in range(i, j):
+                if text[k] != "\n":
+                    out[k] = " "
+            i = j
+            continue
+        i += 1
+    return "".join(out)
+
+
+def enclosing_fn_is_async(text: str, offset: int) -> bool | None:
+    """Is the function enclosing ``offset`` declared ``async``?
+
+    ``True``/``False`` when an enclosing function header is identified.
+    ``None`` when it cannot be — no enclosing function (module top level), or a
+    header shape this check does not recognise. The caller refuses on ``None``.
+    """
+    blanked = _blank_js_literals(text)
+    depth = 0
+    i = min(offset, len(blanked)) - 1
+    while i >= 0:
+        ch = blanked[i]
+        if ch == "}":
+            depth += 1
+        elif ch == "{":
+            if depth == 0:
+                head = blanked[max(0, i - 400) : i].rstrip()
+                m = _JS_FN_HEADER_RE.search(head)
+                if m:
+                    return any(m.group(g) for g in ("a1", "a2", "a3", "a4"))
+                # Not a function header (if/for/object literal): keep walking out.
+            else:
+                depth -= 1
+        i -= 1
+    return None
+
+
 def _plan_typescript(indent: str, lhs: str, await_kw: str, rhs: str, cap: str) -> str:
     body = (await_kw or "") + rhs
     return (
@@ -281,6 +366,25 @@ def plan_wrap(
         rhs = m.group("rhs")
         if not _looks_like_call(rhs):
             base.skipped_reason = "right-hand side is not a single-line call"
+            return base
+        # The wrap emits `await governedAction(...)`, so the enclosing function
+        # must be async. Refuse otherwise: the patch would not parse, and
+        # dropping the await would bind a Promise instead of the result.
+        # Offset of the target line within the ORIGINAL text (splitlines() has
+        # dropped the newlines, so lines cannot be used to measure it).
+        offset = 0
+        for _ in range(candidate.line - 1):
+            nxt = text.find("\n", offset)
+            if nxt == -1:
+                break
+            offset = nxt + 1
+        is_async = enclosing_fn_is_async(text, offset)
+        if is_async is not True:
+            base.skipped_reason = (
+                "enclosing function is not `async`"
+                if is_async is False
+                else "could not identify an enclosing `async` function"
+            ) + " — the wrap needs `await`; make the function async and re-run, or wrap by hand"
             return base
         wrapped = _plan_typescript(
             m.group("indent"), m.group("lhs"), m.group("await") or "", rhs, candidate.capability_id
