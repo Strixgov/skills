@@ -168,6 +168,6 @@ MIT. See [LICENSE](LICENSE). Strix's open trust primitives (the
 tool-gateway) are MIT too; the hosted runtime/control plane is the commercial
 layer.
 
-**Strix is a product of Velaris Group**, which is the legal entity named in the
-copyright notice. "Strix" and "Strix Labs" are product names for the same thing,
+**Strix is a product of Velaris Group LLC**, which is the legal entity named in
+the copyright notice. "Strix" and "Strix Labs" are product names for the same thing,
 not separate parties.
