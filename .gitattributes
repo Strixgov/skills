@@ -11,3 +11,6 @@
 *.md   text eol=lf
 *.json text eol=lf
 LICENSE text eol=lf
+
+# Icons are binary: never line-ending-converted.
+*.png binary
