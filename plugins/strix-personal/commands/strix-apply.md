@@ -39,6 +39,28 @@ first, and a **bypass check** runs after.
 
 5. Then point them to `/strix-test` to exercise the wrap.
 
+## Exit codes
+
+`strix_apply.py` answers three different ways. A refusal is not an error.
+
+| Exit | Meaning | What to do |
+|---|---|---|
+| `0` | Wrappable. Dry-run plan shown, or `--apply` wrote it, or `--rollback` restored it. | Review the diff, then `--apply`. |
+| `1` | The site was found and auto-wrapping was **declined** — the reason is printed (multi-line call, enclosing function not `async`, ambiguous assignment). The site stays `WRAPPABLE`. | Wrap it by hand under review. |
+| `2` | Nothing to act on, or the request could not be resolved safely: no action point in the file, the named line is not one and the file holds several, or `--rollback` found no backup. | Re-run `/strix-scan` for current line numbers. |
+
+If you script against this, `1` and `2` mean different things. `1` is "I see it,
+you handle it." `2` is "I cannot act on what you named." Collapsing them hides a
+declined wrap behind a lookup failure.
+
+### Targeting
+
+The exact `--line` wins. If it misses, the fallback is deliberately narrow: it
+resolves only when the file holds exactly ONE action point — the line shifted
+under an edit and there is no ambiguity — and it says so before planning. With
+several action points and no exact match it refuses (exit `2`) and names the
+available lines, rather than guessing a site you did not ask for.
+
 ## Guardrails
 
 - Never write without showing the diff and getting confirmation first.

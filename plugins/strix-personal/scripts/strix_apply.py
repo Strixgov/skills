@@ -13,6 +13,19 @@ Zero-install: imports the vendored core from ``_vendor/``. Run by the
 By default this is a DRY RUN — nothing is written. ``--apply`` writes, after
 backing the file up; ``--rollback`` restores from the most recent backup.
 Multi-line / ambiguous call sites are refused (wrap them by hand under review).
+
+Exit codes (a refusal is not an error — they are three different answers):
+
+    0  the site is wrappable: dry-run plan shown, or --apply wrote it, or
+       --rollback restored the file
+    1  the site WAS found and auto-wrapping was DECLINED, with the reason
+       printed. It stays WRAPPABLE; wrap it by hand under review.
+    2  nothing to act on, or the request was unsafe to resolve: no action point
+       in the file, the named line is not one and the file holds several
+       (ambiguous), or a rollback found no backup
+
+Scripting note: 1 and 2 mean different things. 1 is "I see it, you handle it";
+2 is "I cannot act on what you named". Do not collapse them.
 """
 
 from __future__ import annotations
@@ -30,14 +43,39 @@ import signals  # noqa: E402  (vendored)
 
 
 def _find_candidate(root: Path, file: str, line: int):
-    for c in action_scanner.scan(root, include_ai=True, include_deps=False, include_document_stores=True):
-        if c.file == file and c.line == line:
-            return c
-    # Fall back to first match in the file if the exact line shifted.
-    for c in action_scanner.scan(root, include_ai=True, include_document_stores=True):
-        if c.file == file:
-            return c
-    return None
+    """Return ``(candidate, note)`` for ``file:line``, or ``(None, reason)``.
+
+    The exact line wins. If it misses, fall back ONLY when the file holds exactly
+    one action point — then the line shifted under an edit and there is no
+    ambiguity about which site was meant, and the note says so out loud.
+
+    With several action points in the file and no exact match, refuse. The
+    earlier behaviour returned the FIRST candidate in the file silently, so a
+    stale or mistyped line wrapped a different call site than the one asked for
+    and still exited 0. Naming the available lines is more useful than guessing.
+    """
+    cands = [
+        c
+        for c in action_scanner.scan(
+            root, include_ai=True, include_deps=False, include_document_stores=True
+        )
+        if c.file == file
+    ]
+    for c in cands:
+        if c.line == line:
+            return c, None
+    if not cands:
+        return None, f"no action point found in {file}"
+    if len(cands) == 1:
+        return cands[0], (
+            f"note: {file}:{line} is not an action point; using the file's only one, "
+            f"at line {cands[0].line} ({cands[0].capability_id}). Re-scan if this is not the site you meant."
+        )
+    lines = ", ".join(str(c.line) for c in sorted(cands, key=lambda c: c.line))
+    return None, (
+        f"{file}:{line} is not an action point, and {file} has {len(cands)} of them "
+        f"(lines {lines}) — name one rather than let this guess. Re-run /strix-scan for current lines."
+    )
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -71,10 +109,12 @@ def main(argv: list[str] | None = None) -> int:
         print(f"rolled back {args.file} from backup.")
         return 0
 
-    cand = _find_candidate(root, args.file, args.line)
+    cand, note = _find_candidate(root, args.file, args.line)
     if cand is None:
-        print(f"error: no governable action point found at {args.file}:{args.line}", file=sys.stderr)
+        print(f"error: {note}", file=sys.stderr)
         return 2
+    if note:
+        print(note)
 
     plan = patcher.plan_wrap(root, cand, py_import=args.py_import, ts_import=args.ts_import)
     print(f"capability: {plan.capability_id}   language: {plan.language}")
