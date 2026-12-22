@@ -9,6 +9,7 @@ Run: python3 tests/test_relative_script.py   (exit 0 pass, 1 fail)
 from __future__ import annotations
 
 import sys
+import tempfile
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -39,6 +40,21 @@ for src in ["js/app.js", "./js/app.js", "../js/app.js", "/shim.js"]:
 
 for src in ["https://cdnjs.cloudflare.com/ajax/libs/x/x.js", "//cdnjs.cloudflare.com/x.js"]:
     ok("RELATIVE_SCRIPT" not in codes(src), f"absolute/protocol-relative not flagged: {src!r}")
+
+# A file beside the page is served with it, so it is advisory. Anything else blocks.
+with tempfile.TemporaryDirectory() as d:
+    base = Path(d) / "page"
+    (base / "js").mkdir(parents=True)
+    (base / "js" / "app.js").write_text("", encoding="utf-8")
+    (Path(d) / "outside.js").write_text("", encoding="utf-8")
+
+    def at(src):
+        return {f.code: f.severity for f in cs.scan_page(f'<script src="{src}"></script>', page_dir=base)}
+
+    for src in ["js/app.js", "./js/app.js?v=3"]:
+        ok(at(src) == {"SCRIPT_FILE_NOT_READ": "advisory"}, f"present beside the page: {src!r} -> {at(src)}")
+    for src in ["js/missing.js", "../outside.js", "/js/app.js", "js"]:
+        ok(at(src) == {"RELATIVE_SCRIPT": "blocking"}, f"not served beside the page: {src!r} -> {at(src)}")
 
 print(f"{PASS} passed, {FAIL} failed")
 sys.exit(0 if FAIL == 0 else 1)

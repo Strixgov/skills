@@ -46,12 +46,24 @@ first, and a **bypass check** runs after.
 | Exit | Meaning | What to do |
 |---|---|---|
 | `0` | Wrappable. Dry-run plan shown, or `--apply` wrote it, or `--rollback` restored it. | Review the diff, then `--apply`. |
-| `1` | The site was found and auto-wrapping was **declined** — the reason is printed (multi-line call, enclosing function not `async`, ambiguous assignment). The site stays `WRAPPABLE`. | Wrap it by hand under review. |
+| `1` | The site was found and auto-wrapping was **declined** — the reason is printed (multi-line call, enclosing function not `async`, ambiguous assignment, or a script that runs in the browser). The site stays `WRAPPABLE`. | Wrap it by hand under review, except in browser code (below). |
 | `2` | Nothing to act on, or the request could not be resolved safely: no action point in the file, the named line is not one and the file holds several, or `--rollback` found no backup. | Re-run `/strix-scan` for current line numbers. |
 
 If you script against this, `1` and `2` mean different things. `1` is "I see it,
 you handle it." `2` is "I cannot act on what you named." Collapsing them hides a
 declined wrap behind a lookup failure.
+
+### Browser code
+
+A script that a page loads is never wrapped. The helper is server code, and its
+import stops a classic script from loading. Do not hand-wrap it with the helper.
+Put the control on the server, or in the access rules of the store the page
+writes to. A check written into the page guides honest use, but anyone who can
+open the page can bypass it, so never report it as enforcement.
+
+The check reads `<script src>` tags and relative imports in the project. It cannot
+see scripts added at run time or pages a framework generates, so ask where the
+file runs if you are not sure.
 
 ### Targeting
 

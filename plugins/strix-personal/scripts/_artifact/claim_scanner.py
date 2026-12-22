@@ -301,8 +301,24 @@ def _lifecycle_excuse(reg: dict, rules: dict):
     return lambda t: False
 
 
-def scan_page(html: str, rules: dict | None = None) -> list[Finding]:
-    """Run the shared rule table over one page's text. Pure: no IO, no network."""
+def _beside_page(page_dir: Path | None, src: str) -> bool:
+    """Is ``src`` a file inside ``page_dir``? Mirrors besidePage() in artifact_scan.mjs."""
+    if page_dir is None or src.startswith("/"):
+        return False
+    try:
+        base = Path(page_dir).resolve()
+        target = (base / re.split(r"[?#]", src, maxsplit=1)[0]).resolve()
+        return target.is_relative_to(base) and target.is_file()
+    except (OSError, ValueError):
+        return False
+
+
+def scan_page(html: str, rules: dict | None = None, page_dir: Path | None = None) -> list[Finding]:
+    """Run the shared rule table over one page's text. No network.
+
+    The only IO is asking whether a relative script exists in ``page_dir``;
+    without it, a relative script is treated as missing.
+    """
     rules = rules or load_rules()
     by_code = {r["code"]: r for r in rules["rules"]}
     out: list[Finding] = []
@@ -324,7 +340,11 @@ def scan_page(html: str, rules: dict | None = None) -> list[Finding]:
         # Anything that is not an absolute URL (scheme:) or protocol-relative (//)
         # is a path: bare ("js/app.js"), "./", "../" or root-absolute ("/x.js").
         if not re.match(r"^(//|[a-z][a-z0-9+.\-]*:)", src, re.I):
-            fire("RELATIVE_SCRIPT", f'<script src="{src}"> is a relative path', line)
+            if _beside_page(page_dir, src):
+                fire("SCRIPT_FILE_NOT_READ",
+                     f'<script src="{src}"> loads a file beside the page, which this scan did not read', line)
+            else:
+                fire("RELATIVE_SCRIPT", f'<script src="{src}"> is a relative path', line)
             continue
         hm = re.match(r"^https?://([^/?#]+)(/[^?#]*)?", src, re.I)
         if not hm:
@@ -463,7 +483,7 @@ def scan(root: Path, rules: dict | None = None) -> list:
         # not here to lint every HTML file in the repo.
         if not _claims_proof(html, rules):
             continue
-        found = scan_page(html, rules)
+        found = scan_page(html, rules, p.parent)
         blocking = [f for f in found if f.severity == "blocking"]
         # WRAPPED = a claim, a check that runs in the page, and nothing blocking.
         # A claim with no check always raises NO_CHECK_PRESENT (blocking), and no

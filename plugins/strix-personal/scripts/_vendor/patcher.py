@@ -15,6 +15,7 @@ uses the same dual path as ``lifecycle.py``.
 
 from __future__ import annotations
 
+import os
 import re
 import shutil
 from dataclasses import dataclass
@@ -143,6 +144,8 @@ class WrapPlan:
     import_line: str
     new_text: str | None = None
     skipped_reason: str | None = None
+    # The page that loads this script, when the call site runs in a browser.
+    browser_page: str | None = None
 
     @property
     def is_applicable(self) -> bool:
@@ -303,6 +306,83 @@ def _import_insert_index(lines: list[str], language: str) -> int:
     return 0
 
 
+# ---------------------------------------------------------------------------
+# Browser code
+# ---------------------------------------------------------------------------
+
+_SCRIPT_SRC_RE = re.compile(r"""<script\b[^>]*\bsrc\s*=\s*["']([^"']+)["']""", re.I)
+_REL_IMPORT_RE = re.compile(
+    r"""(?:\bfrom\s*|\bimport\s*\(?\s*)["'](\.{1,2}/[^"']+)["']"""
+)
+_JS_SUFFIXES = (".js", ".mjs", ".jsx", ".ts", ".tsx")
+_SKIP_DIRS = frozenset({"node_modules", ".git", ".venv", "venv", "__pycache__"})
+
+
+def _resolve_script(base: Path, ref: str) -> Path | None:
+    """The file a script reference names, trying the usual omitted suffixes."""
+    ref = re.split(r"[?#]", ref, maxsplit=1)[0]
+    if not ref:
+        return None
+    path = base / ref
+    options = [path, *(path.with_name(path.name + s) for s in _JS_SUFFIXES)]
+    options += [path / f"index{s}" for s in _JS_SUFFIXES]
+    if path.suffix == ".js":  # TypeScript sources import "./x.js" and mean x.ts
+        options += [path.with_suffix(".ts"), path.with_suffix(".tsx")]
+    for option in options:
+        if option.is_file():
+            return option.resolve()
+    return None
+
+
+def browser_scripts(root: Path) -> dict[str, str]:
+    """Map each script a page under ``root`` loads to the page that loads it.
+
+    Follows ``<script src>`` and then relative imports, so a module reached only
+    through an entry script counts too. Both sides are root-relative POSIX
+    paths. Static text only: a script injected at run time, or a page produced
+    by a framework, is not seen, so absence here is not proof of server code.
+    """
+    root = Path(root).resolve()
+    found: dict[str, str] = {}
+    queue: list[tuple[Path, str]] = []
+    for dirpath, dirnames, filenames in os.walk(root):
+        dirnames[:] = sorted(d for d in dirnames if d not in _SKIP_DIRS)
+        for name in sorted(filenames):
+            if not name.lower().endswith((".html", ".htm")):
+                continue
+            page = Path(dirpath) / name
+            try:
+                html = page.read_text(encoding="utf-8", errors="replace")
+            except OSError:
+                continue
+            label = page.relative_to(root).as_posix()
+            for src in _SCRIPT_SRC_RE.findall(html):
+                if re.match(r"(?://|[a-z][a-z0-9+.\-]*:)", src, re.I):
+                    continue
+                bases = [page.parent, root] if src.startswith("/") else [page.parent]
+                for base in bases:
+                    hit = _resolve_script(base, src.lstrip("/"))
+                    if hit is not None:
+                        queue.append((hit, label))
+    while queue:
+        script, label = queue.pop()
+        if not script.is_relative_to(root):
+            continue
+        key = script.relative_to(root).as_posix()
+        if key in found:
+            continue
+        found[key] = label
+        try:
+            text = script.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            continue
+        for ref in _REL_IMPORT_RE.findall(text):
+            hit = _resolve_script(script.parent, ref)
+            if hit is not None:
+                queue.append((hit, label))
+    return found
+
+
 def plan_wrap(
     root: Path,
     candidate: Candidate,
@@ -359,6 +439,17 @@ def plan_wrap(
             return base
         wrapped = _plan_python(m.group("indent"), m.group("lhs"), rhs, candidate.capability_id)
     else:
+        # The helper is server code: it reads credentials from the environment.
+        # In a page it cannot work, and adding its import to a classic script is
+        # a syntax error that stops the whole file from loading.
+        page = browser_scripts(root).get(Path(candidate.file).as_posix())
+        if page is not None:
+            base.browser_page = page
+            base.skipped_reason = (
+                f"runs in the browser (loaded by {page}); the wrap is server code and "
+                "would stop this script from loading"
+            )
+            return base
         m = _TS_ASSIGN_RE.match(target)
         if not m or "=>" in target.split("=", 1)[0]:
             base.skipped_reason = "not a single-line `const name = call(...)` assignment"

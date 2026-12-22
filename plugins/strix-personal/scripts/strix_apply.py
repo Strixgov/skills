@@ -121,7 +121,12 @@ def main(argv: list[str] | None = None) -> int:
 
     if not plan.is_applicable:
         print(f"NOT auto-wrappable: {plan.skipped_reason}")
-        print("→ wrap this call by hand under review; it stays WRAPPABLE.")
+        if plan.browser_page:
+            print("→ do not hand-wrap it with this helper either. Put the control where the")
+            print("  viewer cannot skip it: the server or the store's own access rules. A check")
+            print("  written into the page guides honest use; it does not enforce anything.")
+        else:
+            print("→ wrap this call by hand under review; it stays WRAPPABLE.")
         return 1
 
     before = target.read_text(encoding="utf-8")

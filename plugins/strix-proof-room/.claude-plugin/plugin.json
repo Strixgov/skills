@@ -2,7 +2,7 @@
   "$schema": "https://json.schemastore.org/claude-code-plugin-manifest.json",
   "name": "strix-proof-room",
   "displayName": "Strix Proof Room",
-  "version": "0.5.4",
+  "version": "0.5.5",
   "description": "Rewrite an HTML artifact so the Strix records it cites are checked in the reader's browser instead of merely asserted. Scans the page for claims nothing can check, fetches each cited record's proof bundle from Strix over HTTPS (or reads it from disk with --bundle-dir), and inlines the signed bytes so the page re-checks the signature with WebCrypto at view time, with no network call when it is read. It embeds records Strix already published; it produces no evidence of its own, and it establishes nothing about the rest of the page. Claim binding (PROVEN/ROADMAP) is enforced. No Strix account required. Requires Node.js 18+.",
   "author": {
     "name": "Strix",

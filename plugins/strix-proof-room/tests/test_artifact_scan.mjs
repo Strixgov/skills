@@ -1,12 +1,12 @@
 #!/usr/bin/env node
 /** Pins the artifact scanner. Run: node tests/test_artifact_scan.mjs */
 import { execFileSync } from "node:child_process";
-import { writeFileSync, mkdtempSync } from "node:fs";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { scopeOf, claimsProof, RULES } from "../scripts/artifact_scan.mjs";
+import { findings, scopeOf, claimsProof, RULES } from "../scripts/artifact_scan.mjs";
 
 const SCAN = join(dirname(fileURLToPath(import.meta.url)), "..", "scripts", "artifact_scan.mjs");
 const DIR = mkdtempSync(join(tmpdir(), "strix-scan-"));
@@ -55,6 +55,19 @@ for (const src of ["js/app.js", "./js/app.js", "../js/app.js", "/shim.js"]) {
 }
 ok(!codes(scan(`<script src="https://cdnjs.cloudflare.com/ajax/libs/x/x.js"></script>`)).includes("RELATIVE_SCRIPT"),
    "an absolute https URL is not a relative script");
+
+// A file beside the page is served with it: advisory. Anything else still blocks.
+{
+  const root = mkdtempSync(join(tmpdir(), "strix-rel-"));
+  mkdirSync(join(root, "page", "js"), { recursive: true });
+  writeFileSync(join(root, "page", "js", "app.js"), "");
+  writeFileSync(join(root, "outside.js"), "");
+  const at = (src) => findings(`<script src="${src}"></script>`, join(root, "page")).map((f) => `${f.code}:${f.severity}`).join();
+  for (const src of ["js/app.js", "./js/app.js?v=3"])
+    ok(at(src) === "SCRIPT_FILE_NOT_READ:advisory", `present beside the page: ${src} -> ${at(src)}`);
+  for (const src of ["js/missing.js", "../outside.js", "/js/app.js", "js"])
+    ok(at(src) === "RELATIVE_SCRIPT:blocking", `not served beside the page: ${src} -> ${at(src)}`);
+}
 
 // Runtime fetch to a host an artifact cannot reach.
 ok(codes(scan(`<script>fetch("https://www.strixgov.com/api/public/proof/5686")</script>`)).includes("RUNTIME_FETCH_BLOCKED"),

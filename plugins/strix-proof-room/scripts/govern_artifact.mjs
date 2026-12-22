@@ -57,7 +57,7 @@ const report = {
 };
 
 // ---- 1. SCAN ---------------------------------------------------------------
-const before = findings(html);
+const before = findings(html, dirname(src));
 report.scan_before = {
   blocking: before.filter((f) => f.severity === "blocking").length,
   advisory: before.filter((f) => f.severity === "advisory").length,
@@ -125,7 +125,8 @@ if (blocking.length === 0) {
 }
 
 // ---- 3. RE-SCAN ------------------------------------------------------------
-const after = findings(readFileSync(working, "utf8"));
+// Judged as a replacement for the original page, so beside the original's files.
+const after = findings(readFileSync(working, "utf8"), dirname(src));
 report.scan_after = {
   blocking: after.filter((f) => f.severity === "blocking").length,
   advisory: after.filter((f) => f.severity === "advisory").length,
