@@ -162,6 +162,8 @@ npx @strixgov/verifier@latest <evidenceId>
   of the parameters. After it succeeds: **the parameters you passed as `payload`**,
   a hash of the result, the outcome and the duration, and the action's result is
   sent with the receipt request. After it fails: hashes only.
+- **How long hosted records are kept:** indefinitely. Records sent in Sandbox Mode or
+  with a Strix account are not deleted on a schedule.
 - **Do not put secrets or personal data in `payload`**, or return them from a
   wrapped action in these modes. Use Offline Mode if they may contain any.
 - **Sandbox Mode is shared and needs no account.** Use test data only.

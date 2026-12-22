@@ -61,7 +61,7 @@ paste a key into the chat, and never write one to a file.**
 **npx:**
 
 ```bash
-npx -y -p @strixgov/governed-egress strix-egress-proxy \
+npx -y -p @strixgov/governed-egress@0.1.0 strix-egress-proxy \
   --policy ./policy.json --provider anthropic --evidence-file ./egress-evidence.jsonl
 ```
 
@@ -143,7 +143,7 @@ do not, skip it and say so.
   rather than globally:
 
 ```bash
-npm install --save-dev @strixgov/governed-egress
+npm install --save-dev --save-exact @strixgov/governed-egress@0.1.0
 npx --no-install strix-egress-prompt-hook init --print   # preview only; writes nothing
 ```
 
