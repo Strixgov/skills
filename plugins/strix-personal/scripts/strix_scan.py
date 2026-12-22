@@ -152,7 +152,8 @@ def main(argv: list[str] | None = None) -> int:
             print(
                 f"\nRuns in the browser: {len(in_browser)} of {report.total}. /strix-apply will not wrap "
                 "these: its helper is server code.\nControl them on the server or in the store's access "
-                "rules. A check inside the page can be bypassed."
+                "rules. A check inside the page can be bypassed.\n"
+                "For a Claude artifact's shared data, strix_page_control.py plans that control."
             )
 
     return 0

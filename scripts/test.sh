@@ -42,6 +42,8 @@ run "personal / isolated-imports"  plugins/strix-personal   python3 tests/test_i
 run "personal / page-tamper"       plugins/strix-personal   python3 tests/test_page_tamper.py
 run "personal / zero-coverage"     plugins/strix-personal   python3 tests/test_zero_findings_coverage.py
 run "personal / browser-scripts"   plugins/strix-personal   python3 tests/test_browser_scripts.py
+run "personal / page-control"      plugins/strix-personal   python3 tests/test_page_control.py
+run "personal / page-approvals"    plugins/strix-personal   node tests/test_page_approvals.mjs
 run "personal / relative-script"   plugins/strix-personal   python3 tests/test_relative_script.py
 run "personal / apply-exit-codes"  plugins/strix-personal   python3 tests/test_apply_exit_codes.py
 run "personal / document-stores"   plugins/strix-personal   python3 tests/test_document_store_flag.py

@@ -125,6 +125,7 @@ def main(argv: list[str] | None = None) -> int:
             print("→ do not hand-wrap it with this helper either. Put the control where the")
             print("  viewer cannot skip it: the server or the store's own access rules. A check")
             print("  written into the page guides honest use; it does not enforce anything.")
+            print("  For a Claude artifact's shared data, plan that with strix_page_control.py.")
         else:
             print("→ wrap this call by hand under review; it stays WRAPPABLE.")
         return 1

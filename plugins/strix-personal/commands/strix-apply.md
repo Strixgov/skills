@@ -58,8 +58,35 @@ declined wrap behind a lookup failure.
 A script that a page loads is never wrapped. The helper is server code, and its
 import stops a classic script from loading. Do not hand-wrap it with the helper.
 Put the control on the server, or in the access rules of the store the page
-writes to. A check written into the page guides honest use, but anyone who can
+writes to (steps below for a Claude artifact). A check written into the page guides honest use, but anyone who can
 open the page can bypass it, so never report it as enforcement.
+
+**Claude artifact with shared data?** The control goes in the artifact's database
+rules, which the platform applies to every write, from the page or around it:
+
+1. List what the page writes, then ask the user which lists need approval:
+   `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/strix_page_control.py" --root .`
+2. Read the rules the artifact declares now (its database rules or capability
+   declaration) and save them to a file. Declaring rules replaces all of them.
+   Never pass `--no-current-rules` unless you read them and there were none.
+3. Plan with `--protect <lists> --rules <file>`. Show the user the plan and its
+   limits. Add `--apply` once they agree. That writes `strix-db-rules.json` and
+   `strix-approvals.js` beside the page and changes nothing live.
+4. Load the helper in the page, send each listed write through
+   `approvals.request(...)`, and add a screen where approvers see the target, the
+   change and the reason as text, then approve or deny. Editors may keep writing
+   directly; if the user wants their edits recorded too, send those the same way.
+5. Publish to a **copy** first and test it: a Contributor's direct write must be
+   refused, and an approved request must apply. If you can call the store at a
+   lower role (`asLevel: "interact"`), use that.
+6. Going live changes who can edit real records. Get a clear yes for that
+   artifact by name, then declare every capability it already has, with the new
+   rules. Declare rules only after the page can file requests, or Contributors
+   lose the ability to change those records.
+
+Say what it is: enforced for everyone below Editor. Editors and the owner can
+write directly and can change the rules, a rule covers a whole list rather than
+one field, and the decision records are not signed Strix receipts.
 
 The check reads `<script src>` tags and relative imports in the project. It cannot
 see scripts added at run time or pages a framework generates, so ask where the
