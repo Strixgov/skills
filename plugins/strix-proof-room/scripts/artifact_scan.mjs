@@ -8,7 +8,7 @@
  * strix-personal's scanner asks "which call sites perform consequential
  * actions, and are they governed?" over .py/.ts/.js/.go/.rb source. That is the
  * right question for a codebase and the wrong one for a published artifact: an
- * artifact is one HTML file, it performs no server-side action, and its failure
+ * artifact is a page, sometimes with files of its own beside it; it performs no server-side action, and its failure
  * mode is not an ungoverned call site. It is that the page CLAIMS proof and the
  * host silently prevents the check from running — so a reader sees a confident
  * page and no error, which is worse than a page that admits it cannot verify.
@@ -34,9 +34,9 @@
  *                 check (that page carries NO_CHECK_PRESENT, which is blocking).
  *   blocking      the count of blocking findings. "No blocking finding" alone is not governance.
  */
-import { readFileSync } from "node:fs";
+import { readFileSync, realpathSync, statSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { dirname, join } from "node:path";
+import { dirname, isAbsolute, join, relative } from "node:path";
 import { regions, segmentsFor } from "../lib/regions.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -128,8 +128,22 @@ function laysOutLifecycle(text) {
   return true;
 }
 
-/** Run the shared rule table over a page. Pure: no IO, no network. */
-export function findings(html) {
+/** Is `src` a file inside `pageDir`, the way a published artifact serves its own files? */
+function besidePage(pageDir, src) {
+  if (!pageDir || src.startsWith("/")) return false;
+  try {
+    const dir = realpathSync(pageDir);
+    const file = realpathSync(join(dir, src.split(/[?#]/)[0]));
+    const rel = relative(dir, file);
+    return !rel.startsWith("..") && !isAbsolute(rel) && statSync(file).isFile();
+  } catch { return false; }
+}
+
+/**
+ * Run the shared rule table over a page. No network. The only IO is asking whether
+ * a relative script exists in `pageDir`; without `pageDir` it is treated as missing.
+ */
+export function findings(html, pageDir = null) {
   const out = [];
   const reg = regions(html, RULES.script_exec_types, RULES.quoted_elements, RULES.script_data_types,
     RULES.run_inline_tags ?? []);
@@ -145,7 +159,8 @@ export function findings(html) {
   for (const src of srcs) {
     // Not an absolute URL (scheme:) or protocol-relative (//): a path, bare or not.
     if (!/^(\/\/|[a-z][a-z0-9+.-]*:)/i.test(src)) {
-      fire("RELATIVE_SCRIPT", `<script src="${src}"> is a relative path`);
+      if (besidePage(pageDir, src)) fire("SCRIPT_FILE_NOT_READ", `<script src="${src}"> loads a file beside the page, which this scan did not read`);
+      else fire("RELATIVE_SCRIPT", `<script src="${src}"> is a relative path`);
       continue;
     }
     let u; try { u = new URL(src, "https://example.invalid"); } catch { continue; }
@@ -264,7 +279,7 @@ export function checkPresent(html) {
 }
 
 function report(file, html, asJson) {
-  const results = findings(html);
+  const results = findings(html, dirname(file));
   const blocking = results.filter((r) => r.severity === "blocking");
   const advisory = results.filter((r) => r.severity === "advisory");
 

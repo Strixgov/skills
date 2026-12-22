@@ -1,6 +1,6 @@
 {
   "schema": "strix.artifact_claim_rules/v1",
-  "version": 7,
+  "version": 8,
   "comment": [
     "The single source of truth for what makes a published page's proof unsound.",
     "Two scanners execute this table: strix-proof-room/scripts/artifact_scan.mjs (Node)",
@@ -66,7 +66,15 @@
       "lifecycle": "blocks_governance",
       "type": "structural",
       "detail": "<script src> is a relative path",
-      "remedy": "A published artifact is a single document; a relative script has nothing to resolve against. Inline it."
+      "remedy": "Nothing at that path sits beside the page, so the script will not load. Add the file and publish it with the page, or inline it."
+    },
+    {
+      "code": "SCRIPT_FILE_NOT_READ",
+      "severity": "advisory",
+      "lifecycle": "advisory",
+      "type": "structural",
+      "detail": "the page loads a script file beside it, which this scan did not read",
+      "remedy": "Publish the file with the page. If the page is copied or published as one document, inline it."
     },
     {
       "code": "RUNTIME_FETCH_BLOCKED",

@@ -11,7 +11,7 @@
     {
       "name": "strix-personal",
       "source": "./plugins/strix-personal",
-      "version": "0.5.4",
+      "version": "0.5.5",
       "category": "security",
       "description": "Find the consequential actions in your code (payments, deletes, sends, migrations, AI tool use) and wrap one call site so it asks Strix before it runs: /strix-personal:strix-scan, :strix-plan, :strix-apply, :strix-test, :strix-status, and :strix-wire. The wrapper is a client-level check inside your own code — unsigned, and bypassable by a direct write that skips it. Scanning and patching are local and read-only until you approve a diff; a wrapped call contacts www.strixgov.com when it runs (with no account set it first provisions a short-lived sandbox credential), and Strix signs a public record of that run. `npx @strixgov/verifier` checks that record is unchanged since Strix signed it; it does not check this plugin's scan output or its patch. The plugin renders proof; it never determines it. Requires Node.js 18+ and python3.",
       "tags": [
@@ -59,7 +59,7 @@
     {
       "name": "strix-proof-room",
       "source": "./plugins/strix-proof-room",
-      "version": "0.5.4",
+      "version": "0.5.5",
       "category": "security",
       "description": "Render a Strix Proof Room manifest into a page that checks itself: live <strix-verify> embeds per record, each carrying the record's own signed bytes so the reader's browser re-checks the signature with WebCrypto and no network call at view time. Bundles are fetched from Strix over HTTPS when the page is built, or read from disk with --bundle-dir. It embeds records Strix already published and produces no evidence of its own. Claim binding (PROVEN/ROADMAP) is enforced; no Strix account required. Requires Node.js 18+.",
       "tags": [

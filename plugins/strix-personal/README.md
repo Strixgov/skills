@@ -43,10 +43,10 @@ repository or copy a skill into the target project.
 ### Install diagnostics
 
 After reload, `/plugin` must show `strix-personal` as installed and enabled. A
-healthy v0.5.4 reload includes the `strix-wire` skill from:
+healthy v0.5.5 reload includes the `strix-wire` skill from:
 
 ```text
-<plugin cache>/strix-personal/0.5.4/skills/strix-wire/SKILL.md
+<plugin cache>/strix-personal/0.5.5/skills/strix-wire/SKILL.md
 ```
 
 If Claude reports `Reloaded: 0 plugins · 0 skills`, the command is unknown, or
@@ -89,7 +89,7 @@ New releases bump the plugin version and marketplace listing together:
 /reload-plugins
 ```
 
-Verify the installed version in `/plugin`. This release is **0.5.4**, author
+Verify the installed version in `/plugin`. This release is **0.5.5**, author
 **Strix**. If Claude says the plugin is already installed globally, manage
 that installed entry through `/plugin`; do not concatenate two slash commands
 on one line.

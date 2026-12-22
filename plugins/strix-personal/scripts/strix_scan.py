@@ -26,6 +26,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent / "_artifact"))
 import action_scanner  # noqa: E402  (vendored)
 import claim_scanner  # noqa: E402  (artifact pages)
 import coverage_figures  # noqa: E402  (empty-scan coverage is not 100%)
+import patcher  # noqa: E402  (vendored; finds scripts that run in a page)
 from lifecycle import (  # noqa: E402  (vendored)
     CONFIDENCE_MEANING,
     FAST_PATH_COMMAND,
@@ -99,6 +100,8 @@ def main(argv: list[str] | None = None) -> int:
     if not args.no_pages and not args.only_ai:
         candidates.extend(claim_scanner.scan(root))
     report = ScanReport.from_candidates(candidates)
+    pages = patcher.browser_scripts(root)
+    in_browser = [e for e in report.entries if e.candidate.file in pages]
 
     if args.json:
         payload = {
@@ -137,6 +140,7 @@ def main(argv: list[str] | None = None) -> int:
                     "confidence": e.candidate.confidence,
                     "snippet": e.candidate.snippet.strip(),
                     "governed": e.candidate.governed,
+                    "browser_page": pages.get(e.candidate.file),
                 }
                 for e in report.entries
             ],
@@ -144,6 +148,12 @@ def main(argv: list[str] | None = None) -> int:
         print(json.dumps(payload, indent=2))
     else:
         print(report.render(legend=not args.no_legend))
+        if in_browser:
+            print(
+                f"\nRuns in the browser: {len(in_browser)} of {report.total}. /strix-apply will not wrap "
+                "these: its helper is server code.\nControl them on the server or in the store's access "
+                "rules. A check inside the page can be bypassed."
+            )
 
     return 0
 
