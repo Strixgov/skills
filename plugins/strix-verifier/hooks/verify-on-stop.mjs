@@ -16,7 +16,7 @@
 //     JWKS). This hook never decides VERIFIED/FAILED itself.
 
 import { spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import { networkHintFor } from "../lib/network-hint.mjs";
@@ -59,17 +59,13 @@ if (!enabled || !target) emitContinue();
 const targetArgs = target.split(/\s+/).filter(Boolean);
 
 const vendored = join(PLUGIN_ROOT, "vendor", "strixgov-verifier", "bin", "verify.mjs");
-let cmd, args;
-try {
-  readFileSync(vendored); // existence probe
-  cmd = process.execPath; // node
-  args = [vendored, ...targetArgs, "--json"];
-} catch {
-  cmd = "npx";
-  args = ["-y", `@strixgov/verifier@${config.verifierVersion || "1.25.1"}`, ...targetArgs, "--json"];
+// Bundled copy only: this plugin never downloads code at run time.
+if (!existsSync(vendored)) {
+  process.stderr.write("[strix-verify] ? bundled verifier is missing; reinstall the strix-verifier plugin\n");
+  emitContinue();
 }
 
-const res = spawnSync(cmd, args, { encoding: "utf8", timeout: 20000 });
+const res = spawnSync(process.execPath, [vendored, ...targetArgs, "--json"], { encoding: "utf8", timeout: 20000 });
 const code = res.status;
 
 let rawStatus = null;

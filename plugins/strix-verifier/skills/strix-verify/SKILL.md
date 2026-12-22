@@ -20,11 +20,8 @@ unless local `--proof`/`--jwks` files are given):
 "${CLAUDE_PLUGIN_ROOT}/bin/strix-verify" <args>
 ```
 
-If the wrapper is unavailable, fall back to the published package:
-
-```
-npx -y @strixgov/verifier@latest <args>
-```
+If the wrapper reports that the bundled verifier is missing, the plugin install
+is incomplete: tell the user to reinstall it. Do not download a replacement.
 
 If no target is given, verify the public sample evidence record `5686`.
 

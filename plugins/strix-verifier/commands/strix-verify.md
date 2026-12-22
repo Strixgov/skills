@@ -1,7 +1,6 @@
 ---
 description: Independently verify a Strix governance record (evidence, approval, quorum, receipt, chain, visual, CT, or swarm run) with @strixgov/verifier — Ed25519 + JWKS, no Strix account required.
 argument-hint: "<evidenceId> | approval <id> | quorum <decisionId> | receipt <file> | chain <file> | visual <file.svg> | ct inclusion <hash> | swarm <id> [--json] [--proof-base <url>]"
-allowed-tools: Bash(npx -y @strixgov/verifier:*), Bash(npx @strixgov/verifier:*)
 ---
 
 # Strix Verifier
@@ -14,14 +13,18 @@ the trust path: you reproduce the verdict yourself from public proof + keys.
 
 **Arguments passed by the user:** `$ARGUMENTS`
 
-If no arguments were given, the default is to verify the public sample
-record `5686`. Otherwise pass the arguments straight through.
+Run the verifier bundled with this plugin, passing the arguments above as
+separate, quoted shell arguments. With no arguments, verify the public sample
+record `5686`:
 
-Verifier output:
+```
+"${CLAUDE_PLUGIN_ROOT}/bin/strix-verify" <args>
+```
 
-!`npx -y @strixgov/verifier@latest ${ARGUMENTS:-5686}`
+This installs nothing. The network is used only to fetch the proof and the
+public keys, and not at all with `--proof` and `--jwks`.
 
-## How to interpret the output above
+## How to interpret the output
 
 The CLI exit code is authoritative:
 

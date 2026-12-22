@@ -63,7 +63,7 @@ them instead of dead-ending on the 403.
 | Slash command | `commands/strix-verify.md` | `/strix-verify …` runs the verifier and reports the verdict inline. |
 | MCP server | `mcp/server.mjs` (`.mcp.json`) | Tools `strix_verify`, `strix_verify_record`, `strix_verify_swarm` an agent can call to get a structured verdict. |
 | Stop hook | `hooks/verify-on-stop.mjs` (`hooks/hooks.json`) | **Opt-in** continuous-trust check: re-verify a pinned record each turn. Off by default. |
-| CLI wrapper | `bin/strix-verify` | Stable entry point; prefers the vendored verifier, falls back to `npx`. |
+| CLI wrapper | `bin/strix-verify` | Stable entry point for the vendored verifier. Never downloads code; exits 2 if the bundled copy is missing. |
 | Vendored verifier | `vendor/strixgov-verifier/` | The verbatim MIT-published `@strixgov/verifier@1.25.1`, so launching the verifier needs no network. |
 
 ## Use — slash command
@@ -111,7 +111,7 @@ even on a FAILED verdict. The verdict is re-derived by the verifier, not the hoo
 
 ```json
 {
-  "verifierVersion": "1.25.1",
+  "verifierVersion": "<version of the bundled verifier>",
   "proofBase": "https://www.strixgov.com",
   "jwksBase": "https://www.strixgov.com",
   "sampleRecord": "5686",
@@ -153,6 +153,21 @@ After changing the version, bump `verifierVersion` in `config.json` and
 `version` in `.claude-plugin/plugin.json`. `verifierVersion` tracks the *vendored
 verifier* and changes only when you re-vendor; plugin-only changes (docs, hooks,
 MCP UX) bump only the plugin `version`, so it may run ahead of `verifierVersion`.
+
+## Privacy and data
+
+- **Sent:** when you verify a record online, the plugin requests that record's
+  public proof and the public signing keys from `www.strixgov.com`, or from the
+  base URL you pass. The request contains the record id, and the server sees your
+  IP address as with any web request.
+- **Not sent:** your code, prompts, files or credentials. No account is needed,
+  and there is no analytics or telemetry.
+- **Stored:** nothing.
+- **Stop hook:** off by default. If you turn it on, it repeats that same request
+  after each turn. It does not read the conversation.
+- With `--proof` and `--jwks`, nothing is sent.
+
+Privacy policy: <https://www.strixgov.com/privacy>. Questions: <hello@strixgov.com>.
 
 ## What it requires
 

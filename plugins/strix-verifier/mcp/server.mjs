@@ -109,20 +109,27 @@ function proofBaseFromArgs(args) {
   return undefined;
 }
 
+// The bundled verifier is absent, so nothing was checked: exit 2, cannot verify.
+const MISSING_VERIFIER = {
+  verdict: "ERROR",
+  exitCode: 2,
+  interpretation:
+    "Cannot verify (ERROR): the verifier bundled with this plugin is missing. Reinstall the strix-verifier plugin. NOT the same as invalid.",
+  verificationState: "UNVERIFIABLE",
+  verificationStateReason: "bundled verifier missing",
+  raw: "",
+  source: "none"
+};
+
 function runVerifier(cliArgs) {
   const args = [...cliArgs];
   if (!args.includes("--json")) args.push("--json");
 
-  let cmd, spawnArgs;
-  if (existsSync(VENDORED)) {
-    cmd = process.execPath; // node
-    spawnArgs = [VENDORED, ...args];
-  } else {
-    cmd = "npx";
-    spawnArgs = ["-y", `@strixgov/verifier@${PINNED}`, ...args];
-  }
+  // Bundled copy only: this plugin never downloads code at run time. Checked
+  // first because node exits 1 on a missing file, which would read as FAILED.
+  if (!existsSync(VENDORED)) return MISSING_VERIFIER;
 
-  const res = spawnSync(cmd, spawnArgs, { encoding: "utf8", timeout: 60000, maxBuffer: 8 * 1024 * 1024 });
+  const res = spawnSync(process.execPath, [VENDORED, ...args], { encoding: "utf8", timeout: 60000, maxBuffer: 8 * 1024 * 1024 });
   const exitCode = res.status === null ? 2 : res.status;
 
   let raw = null;
@@ -188,7 +195,7 @@ function runVerifier(cliArgs) {
     ...(networkBlock ? { networkBlock, remediation } : {}),
     raw: raw ?? (res.stdout || "").trim(),
     stderr: (res.stderr || "").trim() || undefined,
-    source: existsSync(VENDORED) ? `vendored @strixgov/verifier@${PINNED}` : `npx @strixgov/verifier@${PINNED}`
+    source: `vendored @strixgov/verifier@${PINNED}`
   };
 }
 
@@ -279,4 +286,4 @@ process.stdin.on("data", (chunk) => {
   }
 });
 process.stdin.on("end", () => process.exit(0));
-process.stderr.write(`[strix-verifier-mcp] ready (verifier: ${existsSync(VENDORED) ? "vendored " + PINNED : "npx"})\n`);
+process.stderr.write(`[strix-verifier-mcp] ready (verifier: ${existsSync(VENDORED) ? "vendored " + PINNED : "missing"})\n`);
