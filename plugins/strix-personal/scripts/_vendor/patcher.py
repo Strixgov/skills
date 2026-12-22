@@ -311,9 +311,7 @@ def _import_insert_index(lines: list[str], language: str) -> int:
 # ---------------------------------------------------------------------------
 
 _SCRIPT_SRC_RE = re.compile(r"""<script\b[^>]*\bsrc\s*=\s*["']([^"']+)["']""", re.I)
-_REL_IMPORT_RE = re.compile(
-    r"""(?:\bfrom\s*|\bimport\s*\(?\s*)["'](\.{1,2}/[^"']+)["']"""
-)
+_REL_IMPORT_RE = re.compile(r"""(?:\bfrom\s*|\bimport\s*\(?\s*)["'](\.{1,2}/[^"']+)["']""")
 _JS_SUFFIXES = (".js", ".mjs", ".jsx", ".ts", ".tsx")
 _SKIP_DIRS = frozenset({"node_modules", ".git", ".venv", "venv", "__pycache__"})
 
