@@ -107,6 +107,18 @@ binding rules the Strix Console enforces before it will publish a room:
 
 See `examples/proof-room-minimal.json` for a working starting point.
 
+## Privacy and data
+
+- **Sent:** when a page cites a Strix record, the plugin requests that record's
+  public proof from the canonical Strix hosts. The request contains the record id.
+  Your page is read and rewritten locally and is not uploaded.
+- **Stored:** nothing outside the files you ask it to write.
+- There is no analytics or telemetry, and no account is needed.
+- **Your readers:** a rewritten page checks the embedded records in the reader's
+  browser. Its links to Strix contact `www.strixgov.com` only when followed.
+
+Privacy policy: <https://www.strixgov.com/privacy>. Questions: <hello@strixgov.com>.
+
 ## Scope
 
 This plugin **renders** a manifest locally. Publishing a governed, signed Proof

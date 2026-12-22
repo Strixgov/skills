@@ -85,9 +85,11 @@ test("command discovery: commands/strix-verify.md has the frontmatter Claude Cod
   const src = fs.readFileSync(path.join(PLUGIN_ROOT, "commands", "strix-verify.md"), "utf8");
   const fm = parseFrontmatter(src);
   assert.ok(fm, "commands/strix-verify.md must have --- frontmatter ---");
-  for (const key of ["description:", "argument-hint:", "allowed-tools:"]) {
+  for (const key of ["description:", "argument-hint:"]) {
     assert.ok(fm.includes(key), `frontmatter missing "${key}"`);
   }
+  // Nothing is pre-approved and nothing is fetched: the command runs the bundled wrapper.
+  assert.ok(!/allowed-tools|npx/.test(fs.readFileSync(path.join(PLUGIN_ROOT, "commands", "strix-verify.md"), "utf8")), "the command must not pre-approve tools or launch npx");
 });
 
 test("skill discovery: skills/strix-verify/SKILL.md has the render/invocation frontmatter", () => {
@@ -170,53 +172,42 @@ test("offline: bin/strix-verify verifies a local receipt file through the vendor
 });
 
 // ---------------------------------------------------------------------------
-// 6. npx fallback: when the vendored copy is unavailable / forced off, the
-// wrapper must fall back to `npx <package>@<version>`. Proven with a stubbed
-// `npx` on PATH (so this never touches the real network) that just records
-// its own invocation.
+// 6. No run-time downloads. With the bundled verifier removed, every entry
+// point must report "cannot verify" and must never launch npx. A stub `npx` on
+// PATH records any attempt.
 // ---------------------------------------------------------------------------
-test("npx fallback: STRIX_VERIFIER_FORCE_NPX=1 invokes npx with the pinned package@version", () => {
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "strix-verify-npxstub-"));
-  const marker = path.join(tmp, "npx-invocation.json");
+test("missing bundled verifier: exit 2 / UNVERIFIABLE everywhere, and npx is never launched", () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "strix-verify-missing-"));
+  const plugin = path.join(tmp, "plugin");
+  fs.cpSync(PLUGIN_ROOT, plugin, { recursive: true });
+  fs.rmSync(path.join(plugin, "vendor"), { recursive: true, force: true });
+  const marker = path.join(tmp, "npx-was-launched");
+  const stubDir = path.join(tmp, "stub");
+  fs.mkdirSync(stubDir);
+  if (IS_WIN) fs.writeFileSync(path.join(stubDir, "npx.cmd"), `@echo x> "${marker}"\r\n`);
+  else fs.writeFileSync(path.join(stubDir, "npx"), `#!/bin/sh\n: > "${marker}"\n`, { mode: 0o755 });
+  const env = { ...process.env, PATH: `${stubDir}${path.delimiter}${process.env.PATH}` };
 
-  if (IS_WIN) {
-    // cmd.exe resolves a bare `npx` via PATHEXT — `npx.cmd` is what it finds.
-    // The .cmd just re-launches node so the marker-writing logic (and its
-    // argv slicing) stays identical to the POSIX stub below.
-    fs.writeFileSync(
-      path.join(tmp, "npx.js"),
-      `require("fs").writeFileSync(${JSON.stringify(marker)}, JSON.stringify(process.argv.slice(2)));\n`,
-    );
-    fs.writeFileSync(path.join(tmp, "npx.cmd"), `@echo off\r\nnode "%~dp0npx.js" %*\r\n`);
-  } else {
-    const stubPath = path.join(tmp, "npx");
-    fs.writeFileSync(
-      stubPath,
-      `#!/usr/bin/env node\nrequire("fs").writeFileSync(${JSON.stringify(marker)}, JSON.stringify(process.argv.slice(2)));\nprocess.exit(0);\n`,
-    );
-    fs.chmodSync(stubPath, 0o755);
-  }
-
-  const res = runStrixVerify(STRIX_VERIFY_BIN, ["5686"], {
-    env: { ...process.env, PATH: `${tmp}${path.delimiter}${process.env.PATH}`, STRIX_VERIFIER_FORCE_NPX: "1" },
+  const cli = runStrixVerify(path.join(plugin, "bin", IS_WIN ? "strix-verify.cmd" : "strix-verify"), ["5686"], { env });
+  const hook = spawnSync(process.execPath, [path.join(plugin, "hooks", "verify-on-stop.mjs")], {
+    encoding: "utf8", input: "{}", env: { ...env, STRIX_VERIFY_ON_STOP: "5686" },
   });
-  assert.equal(res.status, 0, `stub npx should exit 0; stderr: ${res.stderr}`);
-
-  assert.ok(fs.existsSync(marker), "the stubbed npx should have been invoked");
-  const args = JSON.parse(fs.readFileSync(marker, "utf8"));
+  const mcp = spawnSync(process.execPath, [path.join(plugin, "mcp", "server.mjs")], {
+    encoding: "utf8", env,
+    input: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call",
+      params: { name: "strix_verify_record", arguments: { evidenceId: "5686" } } }) + "\n",
+  });
+  const launched = fs.existsSync(marker);
   fs.rmSync(tmp, { recursive: true, force: true });
 
-  // Derived from config.json, NOT written here as a literal. This is a genuine
-  // cross-check rather than a tautology: bin/strix-verify is POSIX sh and does
-  // not read config.json — it carries its own `${STRIX_VERIFIER_VERSION:-<v>}`
-  // fallback — so this asserts that two independently maintained sources agree
-  // on which verifier the plugin launches. Hardcoding it here meant every
-  // re-vendor needed a hand edit in lockstep, and a missed one would have left
-  // the test pinning a version nothing else shipped.
-  const pinned = JSON.parse(fs.readFileSync(path.join(PLUGIN_ROOT, "config.json"), "utf8")).verifierVersion;
-  assert.ok(pinned, "config.json must declare verifierVersion — it is the embedded-verifier anchor");
-  assert.deepEqual(args.slice(0, 2), ["-y", `@strixgov/verifier@${pinned}`], `expected npx invoked with -y @strixgov/verifier@<pinned from config.json>, got ${JSON.stringify(args)}`);
-  assert.equal(args[2], "5686");
+  assert.equal(cli.status, 2, `wrapper must exit 2; stderr: ${cli.stderr}`);
+  assert.match(cli.stderr, /bundled verifier is missing/);
+  assert.equal(hook.status, 0, "the hook never blocks a session");
+  assert.match(hook.stderr, /bundled verifier is missing/);
+  const result = JSON.parse(JSON.parse(mcp.stdout.trim().split("\n").pop()).result.content[0].text);
+  assert.equal(result.exitCode, 2);
+  assert.equal(result.verificationState, "UNVERIFIABLE");
+  assert.equal(launched, false, "npx must never be launched");
 });
 
 // ---------------------------------------------------------------------------

@@ -150,6 +150,28 @@ MIT verifier:
 npx @strixgov/verifier@latest <evidenceId>
 ```
 
+## Privacy and data
+
+- **Scanning, reviewing and planning** run locally. The plugin itself sends
+  nothing to Strix, and there is no analytics or telemetry.
+- **Wrapped actions in Offline Mode** send nothing. Receipts and the signing key
+  stay on your machine.
+- **Wrapped actions in Sandbox Mode (the default) or with your own Strix account**
+  contact `www.strixgov.com` each time they run. Before the action: the capability
+  name, the actor name (`solo-cli` unless you set `STRIX_ACTOR`) and a SHA-256 hash
+  of the parameters. After it succeeds: **the parameters you passed as `payload`**,
+  a hash of the result, the outcome and the duration, and the action's result is
+  sent with the receipt request. After it fails: hashes only.
+- **Do not put secrets or personal data in `payload`**, or return them from a
+  wrapped action in these modes. Use Offline Mode if they may contain any.
+- **Sandbox Mode is shared and needs no account.** Use test data only.
+- `STRIX_API_KEY`, if you set it, is sent only to the Strix API address you
+  configure, as the credential for these requests.
+- **`/govern-ai-egress`** sets up a proxy you run yourself. Your prompts go through
+  it to the AI provider you choose, not to Strix.
+
+Privacy policy: <https://www.strixgov.com/privacy>. Questions: <hello@strixgov.com>.
+
 ## Mirror, not the source of truth
 
 This repository is a **public release surface**. The canonical skills live upstream
