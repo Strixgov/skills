@@ -1,10 +1,10 @@
 {
   "package": "@strixgov/verifier",
-  "version": "1.25.1",
+  "version": "1.26.0",
   "source": "npm",
   "registry": "https://registry.npmjs.org/",
-  "tarballIntegrity": "sha512-tLbLjBrz7lXueVmzdQ0zVyRLwknaHpp8/C7TZm9lCph7w/PH8J33UpI0y9zAfLIPcPCJasVSHyzgWkd8IQCy0w==",
-  "tarballShasum": "f7c8db9138086aea01b7bb5bd9b1d27bf89839d6",
-  "vendoredTreeSha256": "4ff7351309a8cc2ef6e79f027df373c255507f7d126b0a9df603c4faacf7b5ad",
+  "tarballIntegrity": "sha512-wZ0RHU+pC5Mz9p5fhE0c3+d/oVfOaOkVXYjdByDHYVXZUeWBhDB7kc+RGkc6KgVCMbRlbKQ322G7PAvKmGky5w==",
+  "tarballShasum": "9836b64a32ea3692b013a78ebfaf9894449d8996",
+  "vendoredTreeSha256": "bbc2aba970e16a9231dff1ad6da585fe7d432eb1a95243980a3b1fb54e4d788c",
   "note": "Verbatim MIT-published package, vendored via scripts/vendor-verifier.mjs (never re-implemented). tarballIntegrity/tarballShasum pin the npm registry artifact; vendoredTreeSha256 is a stable digest over the extracted tree (sorted relative-path + content) that CI recomputes to detect any manual edit."
 }

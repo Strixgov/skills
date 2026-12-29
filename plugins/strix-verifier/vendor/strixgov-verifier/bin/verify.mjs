@@ -25,6 +25,9 @@ import {
   verifyWithAttestations,
   verifyReceipt,
   verifyReceiptChain,
+  verifyReceiptApprovals,
+  verifyReceiptWitness,
+  verifyDatabaseChanges,
   verifyVisual,
   verifyCtInclusion,
   verifyCtConsistency,
@@ -87,6 +90,104 @@ async function readJsonFile(filePath) {
   return JSON.parse(await readTextFileNoBom(filePath));
 }
 
+async function readJsonLines(filePath) {
+  return (await readTextFileNoBom(filePath)).split("\n").filter((l) => l.trim()).map((l) => JSON.parse(l));
+}
+
+/** The value after `flag`, or null when it is absent. A flag with no value is an error, never a skipped check. */
+function optionValue(list, flag) {
+  const at = list.indexOf(flag);
+  if (at === -1) return null;
+  const value = list[at + 1];
+  if (value === undefined || value.startsWith("--")) throw new Error(`${flag} needs a value`);
+  return value;
+}
+
+function printWitness(w) {
+  console.log();
+  console.log(`  Second copy:       ${w.ok ? "matches" : "DOES NOT MATCH"} (${w.matched} receipts)`);
+  if (w.before) console.log(`    ${w.before} earlier receipts are older than the second copy and were not compared`);
+  for (const id of w.missing) console.log(`    ✗ ${id}  receipt is missing or changed`);
+  for (const id of w.unwitnessed) console.log(`    ✗ ${id}  not in the second copy`);
+  if (w.outOfOrder) console.log("    ✗ the two are in a different order");
+}
+
+function parseChangesArgs(rest) {
+  const out = { file: rest[0], logins: [], json: false };
+  if (!out.file || out.file.startsWith("--")) throw new Error("Usage: strix-verify changes <changes.jsonl> --receipts <receipts.jsonl> --jwks <path>");
+  for (let i = 1; i < rest.length; i++) {
+    const flag = rest[i];
+    if (flag === "--json") { out.json = true; continue; }
+    if (!["--receipts", "--jwks", "--other-login", "--max-age"].includes(flag)) throw new Error(`unknown option '${flag}'`);
+    const value = optionValue(rest.slice(i), flag);
+    i++;
+    if (flag === "--other-login") out.logins.push(value);
+    else if (flag === "--max-age") {
+      if (!/^\d+$/.test(value)) throw new Error("--max-age needs a whole number of seconds");
+      out.maxAgeMs = Number(value) * 1000;
+    } else out[flag.slice(2)] = value;
+  }
+  if (!out.receipts || !out.jwks) throw new Error("--receipts and --jwks are both needed");
+  return out;
+}
+
+function printChanges(r) {
+  console.log();
+  console.log("@strixgov/verifier — Database changes against receipts");
+  console.log("─".repeat(56));
+  console.log(`  Transactions:      ${r.transactions.length + r.otherLogins.reduce((n, l) => n + l.transactions, 0)}`);
+  console.log(`  With a receipt:    ${r.matched}`);
+  console.log(`  WITHOUT a receipt: ${r.transactions.length - r.matched}`);
+  if (!r.chainValid) console.log("  ✗ The receipt chain itself is broken. Run: strix-verify chain");
+  for (const t of r.transactions) {
+    if (t.status === "MATCHED") continue;
+    const what = t.changes.map((c) => `${c.operation} ${c.table}${c.rows === null ? "" : ` (${c.rows} row${c.rows === 1 ? "" : "s"})`}`).join(", ");
+    console.log(`    ✗ ${t.at}  ${t.login}  ${what}  ${t.reason}${t.receiptId ? ` ${t.receiptId}` : ""}`);
+  }
+  for (const l of r.otherLogins) console.log(`  Not checked:       ${l.transactions} by '${l.login}' (you listed it with --other-login)`);
+  if (r.allowedWithoutChange) console.log(`  Note: ${r.allowedWithoutChange} allowed write${r.allowedWithoutChange === 1 ? "" : "s"} left no change in these tables`);
+  console.log();
+}
+
+// ─── Signed approvals (chain --approvals) ─────────────────────────────────────
+
+/** Returns null when no approval option was given. Throws on a missing or bad value: a typo must not skip the check. */
+function parseApprovalArgs(rest) {
+  const out = { file: null, keys: [], requireFor: [], maxAgeMs: undefined };
+  let used = false;
+  for (let i = 0; i < rest.length; i++) {
+    const flag = rest[i];
+    if (!["--approvals", "--approver-key", "--require-approval", "--approval-max-age"].includes(flag)) continue;
+    used = true;
+    const value = rest[++i];
+    if (value === undefined || value.startsWith("--")) throw new Error(`${flag} needs a value`);
+    if (flag === "--approvals") out.file = value;
+    else if (flag === "--approver-key") {
+      const at = value.indexOf("=");
+      out.keys.push(at === -1 ? { publicKey: value } : { label: value.slice(0, at), publicKey: value.slice(at + 1) });
+    } else if (flag === "--require-approval") out.requireFor.push(...value.split(",").map((s) => s.trim()));
+    else {
+      if (!/^\d+$/.test(value)) throw new Error("--approval-max-age needs a whole number of seconds");
+      out.maxAgeMs = Number(value) * 1000;
+    }
+  }
+  if (!used) return null;
+  if (out.file && out.keys.length === 0) {
+    throw new Error("--approvals needs at least one --approver-key. Get it from the approver, not from the gateway's files.");
+  }
+  return out;
+}
+
+function printApprovals(a) {
+  console.log();
+  console.log(`  Signed approvals:  ${a.approved}/${a.checked} calls that needed one`);
+  for (const r of a.receipts) {
+    const who = r.approver ? `${r.approver.label ?? "approver"} [key ${r.approver.kid.slice(0, 8)}] at ${r.decidedAt}` : r.reason;
+    console.log(`    ${r.status === "APPROVED" ? "✓" : "✗"} ${r.receiptId} ${r.capabilityId}  ${r.status}  ${who}`);
+  }
+  for (const u of a.unmatched) console.log(`    ✗ approval for ${u.receiptId}: ${u.reason}`);
+}
+
 // ─── Argument Parsing ─────────────────────────────────────────────────────────
 
 const args = process.argv.slice(2);
@@ -101,6 +202,11 @@ Usage:
   strix-verify quorum <decisionId> [options]
   strix-verify receipt <path-to-receipt.json> [--jwks <path>]
   strix-verify chain <path-to-receipts.jsonl> [--jwks <path>]
+      [--approvals <signed-approvals.jsonl> --approver-key <[name=]publicKey>]...
+      [--require-approval <HIGH,CRITICAL>] [--approval-max-age <seconds>]
+      [--witness <second-copy.jsonl>]
+  strix-verify changes <changes.jsonl> --receipts <receipts.jsonl> --jwks <path>
+      [--other-login <name>]... [--max-age <seconds>] [--json]
   strix-verify visual <path-to-svg> [--jwks <path>] [--live-jwks-url <url>]
   strix-verify ct inclusion <evidenceHash> [--ct-base <url>] [--proof <file>]
   strix-verify ct consistency <sth1.json> <sth2.json> [--ct-base <url>] [--proof <file>]
@@ -118,6 +224,9 @@ Options:
   --jwks-base <url>       Base URL for JWKS endpoint (default: https://www.strixgov.com)
   --verify-base <url>     Base URL for Console verify endpoint (defaults to --jwks-base)
   --include-attestations  Fetch + verify linked attestations (E1.5; v1.3.0+)
+  --asserted-signing-time <RFC3339>  A caller-asserted signing time. Unauthenticated: it can only make a
+                          verdict stricter and never establishes key standing for a bounded key.
+  --require-key-standing  Report UNVERIFIABLE unless the JWKS establishes the signing key's standing
   --json                  Output raw JSON instead of formatted text
   --help, -h              Show this help
 
@@ -811,6 +920,26 @@ if (args[0] === "proof") {
   }
 }
 
+// Database changes with no receipt behind them (offline)
+if (args[0] === "changes") {
+  try {
+    const { file, receipts: receiptsPath, jwks, logins, maxAgeMs, json } = parseChangesArgs(args.slice(1));
+    const parsed = await readJsonFile(jwks);
+    const receipts = await readJsonLines(receiptsPath);
+    const chain = await verifyReceiptChain(receipts, { jwks: "keys" in parsed ? parsed : { keys: [parsed] } });
+    const result = verifyDatabaseChanges({
+      changes: await readJsonLines(file), receipts, receiptResults: chain.receipts, otherLogins: logins, maxAgeMs,
+    });
+    result.chainValid = chain.chainValid;
+    if (json) console.log(JSON.stringify(result, null, 2));
+    else printChanges(result);
+    process.exit(result.ok && chain.chainValid ? 0 : 1);
+  } catch (err) {
+    console.error(`Fatal error: ${err.message}`);
+    process.exit(2);
+  }
+}
+
 // Tool-gateway receipt subcommands (offline-capable)
 if (args[0] === "receipt" || args[0] === "chain") {
   const subcommand = args[0];
@@ -829,6 +958,14 @@ if (args[0] === "receipt" || args[0] === "chain") {
   }
 
   try {
+    const approvalArgs = subcommand === "chain" ? parseApprovalArgs(args.slice(2)) : null;
+    if (subcommand === "chain") {
+      // A mistyped option would otherwise skip the check it asks for.
+      const known = ["--jwks", "--json", "--witness", "--approvals", "--approver-key", "--require-approval", "--approval-max-age"];
+      const unknown = args.slice(2).find((a) => a.startsWith("--") && !known.includes(a));
+      if (unknown) throw new Error(`unknown option '${unknown}'`);
+    }
+    const witnessPath = subcommand === "chain" ? optionValue(args, "--witness") : null;
     const opts = {};
     if (jwksPath) {
       const parsed = await readJsonFile(jwksPath);
@@ -872,6 +1009,14 @@ if (args[0] === "receipt" || args[0] === "chain") {
           .filter(Boolean)
           .map((l) => JSON.parse(l));
     const result = await verifyReceiptChain(receipts, opts);
+    if (witnessPath) result.witness = verifyReceiptWitness({ receipts, heads: await readJsonLines(witnessPath) });
+    if (approvalArgs) {
+      const records = approvalArgs.file ? await readJsonLines(approvalArgs.file) : [];
+      result.approvals = verifyReceiptApprovals({
+        receipts, receiptResults: result.receipts, records,
+        approverKeys: approvalArgs.keys, requireFor: approvalArgs.requireFor, maxAgeMs: approvalArgs.maxAgeMs,
+      });
+    }
     if (jsonOut) {
       console.log(JSON.stringify(result, null, 2));
     } else {
@@ -906,9 +1051,13 @@ if (args[0] === "receipt" || args[0] === "chain") {
           if (r.error) console.log(`        error: ${r.error}`);
         }
       }
+      if (result.approvals) printApprovals(result.approvals);
+      if (result.witness) printWitness(result.witness);
       console.log();
     }
     if (!result.chainValid) process.exit(1);
+    if (result.approvals && !result.approvals.ok) process.exit(1);
+    if (result.witness && !result.witness.ok) process.exit(1);
     const allSigned = result.receipts.every(
       (r) => r.verificationStatus === "VERIFIED",
     );
@@ -1082,6 +1231,10 @@ for (let i = 1; i < args.length; i++) {
     options.verifyBase = args[++i];
   } else if (args[i] === "--include-attestations") {
     options.includeAttestations = true;
+  } else if (args[i] === "--require-key-standing") {
+    options.requireKeyStanding = true;
+  } else if (args[i] === "--asserted-signing-time" && args[i + 1]) {
+    options.assertedSigningTime = args[++i];
   } else if (args[i] === "--json") {
     jsonOutput = true;
   }
@@ -1200,6 +1353,20 @@ try {
     if (result.hashReason) console.log(`       ${DIM}hash: ${result.hashReason}${RESET}`);
     if (result.fieldMismatches?.length) console.log(`  Field mismatches:    ${result.fieldMismatches.join(", ")}`);
     if (result.verificationScope) console.log(`  Verified scope:      ${result.verificationScope}`);
+    if (result.validatingKey) {
+      console.log(`  Validating key:      ${result.validatingKey.fingerprint} (kid ${result.validatingKey.kid})`);
+      console.log(
+        `  Key resolution:      ${result.keyResolution?.candidateCount} candidate(s) under this kid, ` +
+          `${result.keyResolution?.distinctEligibleKeys} eligible, match basis ${result.keyResolution?.matchBasis}`
+      );
+    }
+    if (result.dimensions) {
+      const d = result.dimensions;
+      console.log(`  Key standing:        ${d.keyStanding}${d.keyStanding === "NOT_ESTABLISHED" ? ` (${result.validatingKey?.standingReason ?? "not established"})` : ""}`);
+      console.log(`  Signing time:        ${d.signingTime}${d.signingTime === "CLAIMED_ONLY" ? " (createdAt is the signer's own claim)" : ""}`);
+      if (result.authority) console.log(`  Authority:           ${result.authority.level} (${result.authority.basis})`);
+      console.log(`  ${DIM}Dimensions: signature ${d.signature} · payload ${d.canonicalPayload} · content-hash ${d.contentHash} · chain ${d.proofChain} · execution ${d.execution}${RESET}`);
+    }
     console.log(
       `  ${triMark(result.chainValid)} Chain valid:         ${fmtTri(result.chainValid)}`
     );

@@ -64,7 +64,7 @@ them instead of dead-ending on the 403.
 | MCP server | `mcp/server.mjs` (`.mcp.json`) | Tools `strix_verify`, `strix_verify_record`, `strix_verify_swarm` an agent can call to get a structured verdict. |
 | Stop hook | `hooks/verify-on-stop.mjs` (`hooks/hooks.json`) | **Opt-in** continuous-trust check: re-verify a pinned record each turn. Off by default. |
 | CLI wrapper | `bin/strix-verify` | Stable entry point for the vendored verifier. Never downloads code; exits 2 if the bundled copy is missing. |
-| Vendored verifier | `vendor/strixgov-verifier/` | The verbatim MIT-published `@strixgov/verifier@1.25.1`, so launching the verifier needs no network. |
+| Vendored verifier | `vendor/strixgov-verifier/` | The verbatim MIT-published `@strixgov/verifier@1.26.0`, so launching the verifier needs no network. |
 
 ## Use — slash command
 

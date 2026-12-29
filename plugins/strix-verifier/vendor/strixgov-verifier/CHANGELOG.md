@@ -5,7 +5,68 @@ All notable changes to `@strixgov/verifier` are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+
+## [1.26.0] — 2026-12-26
+
+Deterministic key resolution and key-standing reporting, `strix-verify changes`,
+`chain --witness`, and approval checks on `chain`. Publication is a separate
+step; check `npm view @strixgov/verifier version`.
+
+Behaviour to check before upgrading: results gain `keyResolution`,
+`validatingKey`, `dimensions` and `authority`; the Signed Evidence v1 path no
+longer matches a kid case-insensitively or by redacted suffix (one documented
+alias remains); `hashValid` is `null` when the content hash was not checked;
+an unknown option on `chain` is now an error.
+Gate H acceptance of the key-resolution change is recorded as open in
+`docs/gates/` of the source repository.
+
+### Changed — SE-KR-09/10 (PR #3027 revision 4)
+- Failed standing on one candidate no longer overrides undeterminable standing on another: result is UNVERIFIABLE/KEY_STANDING_NOT_ESTABLISHED unless every usable candidate failed (spec 3e).
+- Malformed-candidate behaviour re-verified by shared vectors; no code change required here (spec 3c-bis).
+- Alias-table literal annotated for the kid-casing lint (annotation only).
+
+### Added: changes without a receipt, and removed receipts
+- `strix-verify changes` compares PostgreSQL's own change log (`sql/postgres-change-log.sql`) with verified receipts and
+  lists every transaction that has none, reuses one, or names one that did not allow it. An empty log is an error.
+- `strix-verify chain --witness <file>` compares the receipts with the gateway's second copy, so a removed last receipt
+  shows. An unknown option on `chain` is now an error (exit 2); before, a mistyped check was silently skipped.
+- `verifyDatabaseChanges` and `verifyReceiptWitness` exports.
+
+### Added: who approved a tool-gateway receipt
+- `strix-verify chain <receipts> --approvals <file> --approver-key <[name=]key>` checks each kept approval against approver keys you supply: signature, same call as the signed receipt, close in time, used once. `--require-approval HIGH,CRITICAL` also fails an allowed call at those levels with no signed approval; `--approval-max-age` matches a gateway with a longer limit. Exit 1 on any failure. An approval whose receipt is gone is reported, which catches a removed last receipt while its approval is still there. Without the new options the command behaves as before.
+- `verifyReceiptApprovals` export.
+- Repeated `--require-approval` options add up; the last one used to win, so an earlier level went unchecked.
+
+### Corrected (bounded trust-contract tranche SE-KR-06/07/08)
+- SE-KR-06: the signing-time option is `assertedSigningTime` / `--asserted-signing-time` (the unreleased
+  `independentSigningTime` name is removed). A caller-supplied time is unauthenticated and not bound to the evidence,
+  so it is `signingTime: CALLER_ASSERTED`, is stricter-only (it can fail standing, never establish it) and cannot make a
+  retired / not_after / revoked key ESTABLISHED. No result reports `INDEPENDENT`.
+- SE-KR-07: the Signed Evidence v1 path matches the kid exactly, else through an explicit alias table
+  (`matchKid`, `LEGACY_KID_ALIASES`). The case-insensitive union and the redacted-suffix branch are removed from that
+  path; `resolveJwksByKid` is unchanged for the other artifact verifiers.
+- Result `hashValid` stays `null` (not checked) and is never presented as a pass; see the shared specification.
+
+### Added
+- Deterministic key resolution (`src/key-resolution.mjs`): structural + standing eligibility, fingerprint-ordered trial,
+  `KEY_IDENTITY_AMBIGUOUS` when two distinct keys validate. Result fields `keyResolution`, `validatingKey`, `dimensions`;
+  reasons `KEY_STANDING_FAILED`, `KEY_STANDING_NOT_ESTABLISHED`; `--require-key-standing`; `jwkFingerprint` export.
+### Review tranche (SE-KR-01..04)
+- Minimum authoritative standing evidence; partial metadata is NOT_ESTABLISHED (`STANDING_METADATA_INCOMPLETE`).
+- Duplicate key material reconciled worst-verdict-first before selection; order-independent.
+- (SUPERSEDED by the revision 3 correction below) `independentSigningTime` option / `--independent-signing-time`: `createdAt` alone cannot satisfy a not_after or
+  revocation boundary. New `dimensions.signingTime` and `authority` result fields.
+- One timestamp grammar with exact integer-nanosecond comparison, identical across Node, Python and the browser embed.
+### Fixed
+- A structurally ineligible neighbour no longer hides a valid key; keys with `key_ops` lacking `verify` and keys failing
+  declared standing metadata are not accepted.
+
+## [1.25.1] — 2026-12-17
+
+LICENSE, README and `package.json` only; no code change. The published commit
+is not in the source repository; the README text is carried back in 1.26.0. The
+licence line is not: 1.26.0 ships the repository's `Velaris Group` text, which
+the licence-parity check pins.
 
 ## [1.25.0] — 2026-11-11
 
