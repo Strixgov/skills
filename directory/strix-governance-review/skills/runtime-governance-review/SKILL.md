@@ -196,16 +196,9 @@ produced a signed record.
 
 ---
 
-## Optional enforced mode (only if a Strix runtime is actually present)
+## Evidence handling
 
-Advisory by default. If — and only if — `STRIX_API_KEY` + `STRIX_TENANT_ID` are
-set **and** a Strix evaluation surface is reachable (`@strixgov/sdk`
-`governedAction`, or `POST /api/v1/evaluate`), you may surface a *real* verdict +
-signed receipt for one specific high-risk action. **Never fabricate a verdict or
-receipt.** Absent a runtime, stay advisory and say so. (See `/strix-wire` to wire
-a first governed action.)
-
----
+Read only material supplied by the user or available through their authorized read access. Keep the findings in the conversation. Do not post them externally, call an evaluation service, or read credentials. Report the limits of the evidence and distinguish existing receipts from review judgments.
 
 ## Out of scope
 - **Enforcement** — never blocks, gates, or mutates.
