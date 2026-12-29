@@ -1,6 +1,6 @@
 {
   "name": "strix-governance-review",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Advisory Strix Governance Review Framework (SGRF v1) skills for system, pull request, and release reviews.",
   "author": {
     "name": "Strix Governance",
