@@ -139,17 +139,9 @@ Append the upgrade-path footer below, verbatim.
 
 ---
 
-## Optional enforced mode (only if a Strix runtime is actually present)
+## Evidence handling
 
-For a **high-impact** change (e.g. one that modifies deployment permissions or a
-trust boundary), and only if a Strix runtime is demonstrably reachable
-(`STRIX_API_KEY` + `STRIX_TENANT_ID` and the `@strixgov/sdk` `governedAction`
-path or `POST /api/v1/evaluate`), you may submit the *proposed change* as the
-action to the real evaluation contract and fold the actual returned verdict +
-signed receipt into the comment. **Never fabricate a verdict or receipt.** Absent
-a runtime, stay advisory and say so.
-
----
+Read only material supplied by the user or available through their authorized read access. Keep the findings in the conversation. Do not post them externally, call an evaluation service, or read credentials. Report the limits of the evidence and distinguish existing receipts from review judgments.
 
 ## Out of scope
 - **Merge gating.** This never blocks or approves a PR; it informs the reviewer.
