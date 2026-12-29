@@ -155,15 +155,9 @@ produces no signed record.
 
 ---
 
-## Optional enforced mode (only if a Strix runtime is actually present)
+## Evidence handling
 
-If `STRIX_API_KEY` + `STRIX_TENANT_ID` are set **and** a Strix evaluation surface
-is reachable, you may submit the deploy as the action to the real evaluation
-contract (`@strixgov/sdk` `governedAction` / `POST /api/v1/evaluate`) and fold the
-actual verdict + signed receipt into the Execution Summary. **Never fabricate a
-verdict or receipt.** Absent a runtime, stay advisory.
-
----
+Read only material supplied by the user or available through their authorized read access. Keep the findings in the conversation. Do not post them externally, call an evaluation service, or read credentials. Report the limits of the evidence and distinguish existing receipts from review judgments.
 
 ## Out of scope
 - **Gating the deploy.** Advisory only; the readiness call is a recommendation.
