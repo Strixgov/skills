@@ -4,18 +4,6 @@
 **Framework version:** SGRF v1
 **Date:** 2026-06-27
 **Owner:** Founders / Product (operator: Claude Code)
-**Claim discipline:** Lives under `docs/strategy/`, scanned by
-`scripts/lint-trust-claims.mjs`. Evidence-backed language only.
-
-**The line this exists to make true:** people remember frameworks, not commands.
-The goal is that teams say *"let's run a Strix Governance Review"* the way they
-say *"let's run an OWASP review."* SGRF is the methodology; the skills
-(`/runtime-governance-review`, `/govern-pr`, `/release-readiness`, future
-`/trust-review`) are **implementations** of it. The skills are products; the
-framework is the standard.
-
----
-
 ## 0. What SGRF is
 
 A repeatable methodology for reviewing whether an autonomous or agentic system
@@ -29,14 +17,7 @@ SGRF answers four questions about any system, every time, in the same shape:
 4. Is the governance enforced at runtime, or only recommended / logged after the
    fact? (runtime enforcement)
 
-SGRF is **advisory by construction.** A review reasons and reports; it does not
-enforce. Enforcement is a runtime's job — which is exactly the upgrade path SGRF
-makes legible (Framework → Skills → Runtime → Evidence → Verifier; each layer
-adds capability, none replaces the previous one).
-
-It deliberately sits in the lineage of OWASP Top 10, the Twelve-Factor App, the
-C4 model, MITRE ATT&CK, and STRIDE: a named, versioned, published rubric anyone
-can run — the moat is recognition + rigor, not secrecy.
+SGRF is advisory. Reviews describe observed evidence and recommend changes. Enforcement and independent verification depend on the system being reviewed.
 
 ---
 
@@ -187,10 +168,7 @@ makes them recognizable as one methodology rather than disconnected commands.
 
 ## 5. Rules every SGRF review obeys
 
-1. **Advisory unless a runtime is present.** The review never blocks, gates, or
-   mutates. If a Strix runtime is demonstrably reachable, a review may *optionally*
-   surface a real `/api/v1/evaluate` verdict + signed receipt for a specific
-   action — never a fabricated one.
+1. **Advisory.** Evaluate available evidence and distinguish existing runtime records from review judgments.
 2. **Capability ≠ governance.** Always report the axes separately (§3).
 3. **No absolute claims.** Mark anything you couldn't verify as *unverified*,
    never as a pass. The tier "Verified" has a specific, gated meaning (§3) — do
@@ -216,33 +194,3 @@ same append-only-not-edit discipline the signed-evidence schemas use (ADR-002).
 Sub-signals, the ASCII-bar scale, and tier thresholds may be refined within v1
 with a dated note here; the sections and axes may not. **No fifth axis** (§3).
 
----
-
-## 7. Roadmap (30-day sequence; founder-gated steps flagged)
-
-1. **Write the SGRF spec** — this document. ✅
-2. **Refactor `/runtime-governance-review` + `/govern-pr` to implement SGRF v1** —
-   adopt the 13 sections + 4-axis scoring. (In scope.)
-3. **Build `/release-readiness` on SGRF v1.** (In scope.)
-4. **Publish ~10 governance reviews** — a teaching + distribution campaign where
-   each review teaches the framework and demonstrates Strix indirectly. The set is
-   **deliberately diversified** to prove SGRF produces *fair, differentiated*
-   results across fundamentally different architectures — not just LLM agents.
-   Especially load-bearing: **GitHub Actions** (workflow automation) and an **MCP
-   reference server** (execution surface independent of model choice) — including
-   them proves SGRF is a *runtime-governance* methodology, not an "AI-agent-review."
-   Recommended publish order (self-review **last**, so SGRF is seen applied broadly
-   before it's applied to its author): **1. LangGraph · 2. OpenHands · 3. CrewAI ·
-   4. GitHub Actions · 5. Claude Code · 6. Cursor · 7. Codex · 8. MCP reference
-   server · 9. Most-capable-agent system prompt · 10. Strix (self-review).**
-   Producing the reviews is in scope; *publishing* them externally is a founder
-   decision.
-5. **Create the public `strixgov/skills` (or standards) repo.** *(Founder
-   decision — outside the operator's GitHub scope.)*
-6. **Contribute one or two skills upstream to mattpocock/skills.** *(Founder
-   decision — external repo.)*
-
-The sequencing is deliberate: the framework earns recognition first, so that an
-upstream skill reads as *"an implementation of SGRF v1,"* not *"another useful
-skill."* Then the runtime is the obvious next layer for any team that wants its
-SGRF score to move from Bronze/Silver to Gold/Verified.
