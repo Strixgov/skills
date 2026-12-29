@@ -8,5 +8,13 @@
   },
   "homepage": "https://www.strixgov.com/",
   "repository": "https://github.com/Strixgov/skills",
-  "license": "MIT"
+  "license": "MIT",
+  "keywords": [
+    "ai-governance",
+    "code-review",
+    "release-readiness"
+  ],
+  "privacyPolicyUrl": "https://github.com/Strixgov/skills/tree/claude-directory-advisory/directory/strix-governance-review#privacy",
+  "supportUrl": "https://www.strixgov.com/contact",
+  "documentationUrl": "https://github.com/Strixgov/skills/tree/claude-directory-advisory/directory/strix-governance-review"
 }
