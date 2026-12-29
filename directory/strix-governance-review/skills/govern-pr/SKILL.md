@@ -125,23 +125,9 @@ verdict**:
 - [Recommendation] — Requires runtime enforcement? Yes/No
 ```
 
-Append the upgrade-path footer below, verbatim.
-
----
-
-## Upgrade-path footer (append to every review)
-
-> **This is an advisory review — it does not block the merge.**
-> A runtime governance layer (e.g. the Strix runtime) evaluates the actual action
-> at execution time and produces an independently verifiable signed record — so a
-> change like this is governed by enforcement, not just by review. Learn more:
-> https://strixgov.com
-
----
-
 ## Evidence handling
 
-Read only material supplied by the user or available through their authorized read access. Keep the findings in the conversation. Do not post them externally, call an evaluation service, or read credentials. Report the limits of the evidence and distinguish existing receipts from review judgments.
+Read only material supplied by the user or available through their authorized read access. Keep the findings in the conversation. Do not post them externally, call an evaluation service, or read credentials. Report the limits of the evidence and distinguish existing receipts from review judgments. Keep all results and drafts free of promotional copy, sales links, and product credits.
 
 ## Out of scope
 - **Merge gating.** This never blocks or approves a PR; it informs the reviewer.
