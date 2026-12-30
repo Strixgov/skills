@@ -298,6 +298,9 @@ The CLI also runs a similar (but distinct) 5-step procedure for
 | Evidence + linked attestations (E1.5) | `strix-verify <evidenceId> --include-attestations` | Online (proof API) |
 | Tool-gateway receipts | `strix-verify receipt <file.json> --jwks <jwks.json>` | Offline (local file) |
 | Receipt chains | `strix-verify chain <file.jsonl> --jwks <jwks.json>` | Offline (local file) |
+| Who approved each receipt | `strix-verify chain <file.jsonl> --jwks <jwks.json> --approvals <signed-approvals.jsonl> --approver-key <key>` | Offline (local files) |
+| Whether a receipt was removed, against a second copy | `strix-verify chain <file.jsonl> --jwks <jwks.json> --witness <second-copy.jsonl>` | Offline (local files) |
+| Database changes with no receipt | `strix-verify changes <changes.jsonl> --receipts <file.jsonl> --jwks <jwks.json>` | Offline (local files) |
 | Visual Artifacts v1 (signed SVG cards) | `strix-verify visual <file.svg> [--jwks <jwks.json>]` | Offline / online (mixed) |
 | Connected-mode wire envelopes | Programmatic: `verifyConnectedWireEnvelope(...)` | Inbound HTTP (server-side) |
 
@@ -369,6 +372,49 @@ strix-verify 5686 \
 
 ---
 
+### Find database changes that went around Strix
+
+A receipt shows what went through Strix. It cannot show what did not. So let PostgreSQL keep its own list of changes
+and compare the two:
+
+```bash
+# 1. Once, as the tables' owner (the file is in this package's sql/ folder)
+psql -f postgres-change-log.sql
+psql -c "SELECT strix_log.watch('public.customers')"
+
+# 2. Your tool server marks its transaction with the receipt id, then makes the change:
+#      SELECT set_config('strix.receipt_id', $1, true)
+#    With @strixgov/mcp-proxy, set forwardReceiptId: true and read _meta["com.strixgov/receipt-id"].
+
+# 3. Whenever you want to check
+psql -At -c "SELECT row_to_json(c) FROM strix_log.changes c ORDER BY id" > changes.jsonl
+strix-verify changes changes.jsonl --receipts receipts.jsonl --jwks jwks.json
+```
+
+Every transaction needs its own verified receipt that allowed a write, no more than 10 minutes before
+(`--max-age <seconds>`). Exit 1 means something had none. If your own application also writes to these tables, name
+its login with `--other-login app`; those changes are counted and shown, not checked. An empty list is an error, not a
+pass. The log holds table names, row counts, logins and receipt ids, never your data.
+
+What it does not see:
+
+- Tables you did not watch, partitions you did not watch, and `DROP TABLE`. `SELECT * FROM strix_log.watched` lists
+  what is covered.
+- Anything done by the tables' owner or a superuser who switches the log off or edits it. Give the agent and the
+  gateway an ordinary login.
+- Someone with their own database access who copies the id of an allowed call that changed nothing.
+- Whether the change was the one approved. It shows the row count so you can compare.
+
+A tool that makes its changes in several transactions is flagged `RECEIPT_USED_MORE_THAN_ONCE`. PostgreSQL 13 or later;
+tested on 16.
+
+### Notice a removed receipt
+
+Cutting the last receipts off a file leaves a chain that still verifies. Set `receiptWitnessFile` in
+`@strixgov/mcp-proxy` (or `receiptWitness` in `@strixgov/tool-gateway`) to write a second copy of each receipt's id
+and chain hash somewhere else, then add `--witness <that file>` to `chain`. Someone who can edit both copies can still
+remove a receipt from both, so keep the second one where the gateway's administrator cannot change it.
+
 ## Verification states
 
 For evidence records, the verifier reports three cryptographic checks
@@ -383,6 +429,16 @@ independently. Their conjunction is the `Status` field.
 | **SIGNATURE_INVALID** | Signature present but Ed25519 verification failed. | The record was tampered with after signing, OR the verifier itself has a reconstruction bug. Upgrade to the latest verifier first; if still failing on a record strix reports as VERIFIED, file an issue with the record ID. |
 | **HASH_MISMATCH** | Signature is valid but the canonical hash diverged. | Same triage as SIGNATURE_INVALID. |
 | **COMPLIANCE_VIOLATION** | Composite of the above — record fails one of the structural cryptographic checks. | Same triage as SIGNATURE_INVALID. |
+
+### Key standing (1.26.0)
+
+A valid signature says which key signed. It does not by itself say that the key
+was in good standing at the time. The result reports the two separately:
+`dimensions.keyStanding` and `authority`. The published JWKS carries no standing
+metadata today, so records read `keyStanding: NOT_ESTABLISHED` and
+`authority: SIGNATURE_ONLY` next to `VERIFIED`. Pass `--require-key-standing` to
+get `UNVERIFIABLE` in that case instead. `--asserted-signing-time` can only make
+a result stricter.
 
 ### Exit codes
 
@@ -406,7 +462,17 @@ trust path. The only inputs to a verification are:
 Three stability guarantees on the JWKS surface:
 
 - **2-year minimum retention** for historic kids (EU AI Act Article 12 / 28).
-- **No kid reuse** — once a kid is published, the same string never refers to a different keypair.
+- **No new kid reuse** — a newly issued signing-key identifier is never
+  assigned to a different keypair.
+- **Documented historical exception.** The published JWKS preserves
+  explicitly documented historical key-ID collisions and aliases where they
+  are required to keep previously issued evidence verifiable. For those, the
+  verifier evaluates every public-key candidate bound to the recorded key
+  identifier, and verification does not depend on JWKS entry ordering.
+  `_meta.distinctKeyCount` and `_meta.aliasedKidGroups` publish the current
+  state so entry count is never mistaken for key count.
+- **A label is not a rotation.** A key-ID label or alias does not, by itself,
+  establish a key rotation event or signing-environment isolation.
 - **Cache headers** (`s-maxage=60`) deliberately short so revocations propagate within a minute.
 
 If you snapshot the JWKS today and a record signed today, you can verify

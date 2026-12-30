@@ -16,6 +16,12 @@
 
 import crypto from "node:crypto";
 import { evidenceFieldMismatches, checkEvidenceContentHash } from "./evidence-integrity.mjs";
+import { selectEligibleKeys, jwkFingerprint, matchKid } from "./key-resolution.mjs";
+
+export { jwkFingerprint } from "./key-resolution.mjs";
+export { verifyReceiptApprovals } from "./receipt-approvals.mjs";
+export { verifyReceiptWitness } from "./receipt-witness.mjs";
+export { verifyDatabaseChanges } from "./database-changes.mjs";
 
 // ─── Configuration ────────────────────────────────────────────────────────────
 
@@ -177,6 +183,14 @@ function networkErrorHint(code, url) {
  * kid. Multiple results indicate a legitimate kid collision; verify
  * functions must try each candidate.
  */
+/** Fetch the whole JWKS document (no kid filter: resolution happens client-side). */
+export async function fetchJwks(jwksBase = DEFAULT_JWKS_BASE) {
+  const url = `${jwksBase}/.well-known/strix-jwks.json`;
+  const res = await fetchWithContext(url);
+  if (!res.ok) throw new Error(`JWKS fetch failed: HTTP ${res.status} (${url})`);
+  return res.json();
+}
+
 export async function fetchPublicKeys(kid, jwksBase = DEFAULT_JWKS_BASE) {
   const url = `${jwksBase}/.well-known/strix-jwks.json`;
   const res = await fetchWithContext(url);
@@ -553,6 +567,12 @@ export const VERIFICATION_REASONS = Object.freeze({
   RECORD_NOT_FOUND: "No record with this identifier exists on the proof surface.",
   TRANSPORT_ERROR:
     "The proof or JWKS endpoint could not be reached. Nothing about the record's validity is established either way.",
+  KEY_STANDING_FAILED:
+    "Every key that resolved for this kid is excluded by its published standing metadata (environment, validity window or revocation before the signing time). The record is not accepted under those keys.",
+  KEY_STANDING_NOT_ESTABLISHED:
+    "A key validated the signature, but the JWKS carries no standing metadata (or it could not be evaluated), and key standing was required. Cannot verify - this is NOT evidence of tampering.",
+  KEY_IDENTITY_AMBIGUOUS:
+    "More than one distinct public key validates this signature. Which key signed the record cannot be determined, so no key identity is asserted.",
 });
 
 /**
@@ -578,6 +598,8 @@ const RECORD_TYPE_SE_V1 = "signed_evidence_v1";
  * @param {object} [options]
  * @param {string} [options.proofBase]
  * @param {string} [options.jwksBase]
+ * @param {string} [options.assertedSigningTime] RFC 3339 instant ASSERTED by the caller. It is unauthenticated and not bound to the evidence, so it is never independent evidence: it may only make a verdict STRICTER (an asserted time outside a key's window or at/after revocation fails standing); it can never establish standing for a bounded (retired / not_after / revoked) key. Authenticated timestamp evidence (CT inclusion, receipts, signed records) is not integrated.
+ * @param {boolean} [options.requireKeyStanding] Return UNVERIFIABLE/KEY_STANDING_NOT_ESTABLISHED unless key standing is established from JWKS metadata.
  * @returns {Promise<object>} Verification result
  */
 export async function verify(evidenceId, options = {}) {
@@ -611,16 +633,42 @@ export async function verify(evidenceId, options = {}) {
     declaredSignatureAlgorithm: null,
     signatureAlgorithmProvenance: null,
     declaredSchemaVersion: null,
+    // Key identity: how the kid was matched, every candidate considered and why
+    // it was or was not eligible, and the fingerprint of the key that validated.
+    keyResolution: null,
+    validatingKey: null,
+    // One state per verification dimension. Never collapsed into one flag.
+    dimensions: null,
     verificationStatus: "UNKNOWN",
     verificationReason: null,
     record: null,
     error: null,
   };
+  const requireKeyStanding = options.requireKeyStanding === true;
+  const assertedSigningTime = options.assertedSigningTime ?? null;
+  const track = { signatureAttempted: false, payload: "NOT_CHECKED", keyResolution: "NOT_CHECKED", keyStanding: "NOT_CHECKED" };
 
   const settle = (status, reason) => {
     result.verificationStatus = status;
     result.verificationReason = reason;
     result.verificationReasonText = VERIFICATION_REASONS[reason] ?? null;
+    result.dimensions = {
+      signature: result.signatureValid ? "PASS" : track.signatureAttempted ? "FAIL" : "NOT_CHECKED",
+      canonicalPayload: track.payload,
+      contentHash: result.hashValid === true ? "PASS" : result.hashValid === false ? "FAIL" : "NOT_CHECKED",
+      proofChain: result.chainValid === true ? "PASS" : result.chainValid === false ? "FAIL" : "NOT_CHECKED",
+      keyResolution: track.keyResolution,
+      keyStanding: track.keyStanding,
+      // The signed createdAt is the signer's own claim; a caller-supplied time is an unauthenticated assertion. Neither is independent evidence.
+      signingTime: assertedSigningTime !== null ? "CALLER_ASSERTED" : "CLAIMED_ONLY",
+      execution: "NOT_CHECKED",
+    };
+    // Authority is a separate, explicit statement (never inferred from VERIFIED alone).
+    result.authority = status === "VERIFIED" && track.keyStanding === "PASS"
+      ? { level: "ENVELOPE_AUTHORITATIVE", basis: "SIGNATURE_VALID_AND_KEY_STANDING_ESTABLISHED", scope: "SIGNED_ENVELOPE_ONLY" }
+      : status === "VERIFIED"
+        ? { level: "SIGNATURE_ONLY", basis: "KEY_STANDING_NOT_ESTABLISHED", scope: "SIGNED_ENVELOPE_ONLY" }
+        : { level: "NONE", basis: reason, scope: null };
     return result;
   };
 
@@ -693,11 +741,13 @@ export async function verify(evidenceId, options = {}) {
         || ![1, "1"].includes(payload.schemaVersion)
         || canonical !== buildCanonicalPayload({ ...payload,
           sourceApp: typeof payload.schemaVersion === "number" ? "academy-platform" : undefined })) {
-        return settle("COMPLIANCE_VIOLATION", "SIGNED_PAYLOAD_INVALID");
+        track.payload = "FAIL"; return settle("COMPLIANCE_VIOLATION", "SIGNED_PAYLOAD_INVALID");
       }
     } catch {
+      track.payload = "FAIL";
       return settle("COMPLIANCE_VIOLATION", "SIGNED_PAYLOAD_INVALID");
     }
+    track.payload = "PASS";
     // Independently hash the underlying content, even if no key resolves.
     const hash = checkEvidenceContentHash(record, payload, buildCanonicalPayload);
     result.hashValid = hash.valid;
@@ -715,32 +765,57 @@ export async function verify(evidenceId, options = {}) {
     // was handed a JWKS that does not contain the key — the record may be
     // perfectly valid against a JWKS it has never seen. Floor at UNVERIFIABLE,
     // never INVALID (the SA-4 discipline: cannot verify != proven wrong).
-    let publicKeys;
-    try {
-      publicKeys = await fetchPublicKeys(record.signingKeyId, jwksBase);
-    } catch (err) {
-      if (/Key not found in JWKS/.test(err.message)) {
-        return settle("UNVERIFIABLE", "SIGNING_KEY_UNKNOWN");
-      }
-      if (/Unexpected key type/.test(err.message)) {
-        return settle("UNVERIFIABLE", "UNSUPPORTED_ALGORITHM");
-      }
-      throw err;
+    const jwks = await fetchJwks(jwksBase);
+    // SE-KR-07: exact kid, else the explicit alias table (same contract as Python and the browser embed).
+    const { matches, basis: matchBasis } = matchKid(record.signingKeyId, jwks);
+    if (matches.length === 0) return settle("UNVERIFIABLE", "SIGNING_KEY_UNKNOWN");
+
+    // Eligible candidates, de-duplicated by fingerprint and ordered by it, so
+    // JWKS order cannot change the outcome. Ineligible JWKs are skipped, not thrown on.
+    const sel = selectEligibleKeys({ matches, matchBasis, signed: payload, assertedSigningTime });
+    result.keyResolution = {
+      matchBasis,
+      matchedKid: record.signingKeyId,
+      candidateCount: matches.length,
+      distinctEligibleKeys: sel.eligible.length,
+      candidates: sel.candidates,
+      outcome: sel.outcome ?? "TRIED",
+    };
+    if (sel.outcome === "NO_STRUCTURALLY_ELIGIBLE_KEY") return settle("UNVERIFIABLE", "UNSUPPORTED_ALGORITHM");
+    if (sel.outcome === "NO_STANDING_ELIGIBLE_KEY") {
+      track.keyStanding = "FAIL";
+      return settle("COMPLIANCE_VIOLATION", "KEY_STANDING_FAILED");
+    }
+    if (sel.outcome === "KEY_STANDING_UNDETERMINABLE") {
+      track.keyStanding = "NOT_ESTABLISHED";
+      return settle("UNVERIFIABLE", "KEY_STANDING_NOT_ESTABLISHED");
     }
 
-    // Step 5: Verify against each candidate until one passes
+    // Verify against every eligible candidate; collect ALL validating fingerprints.
     result.signatureAlgorithm = "Ed25519";
-    let signatureValid = false;
-    for (const pk of publicKeys) {
-      if (verifySignature(canonical, record.signature, pk)) {
-        signatureValid = true;
-        break;
-      }
+    track.signatureAttempted = true;
+    const validating = sel.eligible.filter((k) => verifySignature(canonical, record.signature, k.publicKey));
+    result.signatureValid = validating.length > 0;
+    if (validating.length > 1) {
+      // Two distinct keys cannot both have signed; refuse to pick one.
+      result.signatureValid = false;
+      track.keyResolution = "NOT_ESTABLISHED";
+      return settle("UNVERIFIABLE", "KEY_IDENTITY_AMBIGUOUS");
     }
-    result.signatureValid = signatureValid;
+    if (validating.length === 1) {
+      const k = validating[0];
+      track.keyResolution = "PASS";
+      track.keyStanding = k.standing === "ESTABLISHED" ? "PASS" : "NOT_ESTABLISHED";
+      result.validatingKey = {
+        kid: k.kid, fingerprint: k.fingerprint, standing: k.standing, standingReason: k.standingReason,
+        standingNote: k.standingNote, signingTimeBasis: k.signingTimeBasis, missingStandingFields: k.missingStandingFields,
+      };
+    } else {
+      track.keyResolution = "NOT_ESTABLISHED";
+    }
 
     result.payloadSelfConsistent = checkPayloadSelfConsistency(record, canonical);
-    if (!signatureValid) return settle("COMPLIANCE_VIOLATION", "SIGNATURE_INVALID");
+    if (!result.signatureValid) return settle("COMPLIANCE_VIOLATION", "SIGNATURE_INVALID");
 
     // Only authenticated signed fields may feed the human summary.
     result.authenticatedRecord = payload;
@@ -748,6 +823,9 @@ export async function verify(evidenceId, options = {}) {
     result.fieldMismatches = evidenceFieldMismatches(record, payload);
     if (result.fieldMismatches.length) return settle("COMPLIANCE_VIOLATION", "FIELD_MISMATCH");
     if (result.hashValid === false) return settle("COMPLIANCE_VIOLATION", "EVIDENCE_HASH_MISMATCH");
+    if (requireKeyStanding && track.keyStanding !== "PASS") {
+      return settle("UNVERIFIABLE", "KEY_STANDING_NOT_ESTABLISHED");
+    }
     result.verificationScope = result.hashValid === true
       ? "SIGNED_ENVELOPE_AND_EVIDENCE_CONTENT" : "SIGNED_ENVELOPE_ONLY";
     return settle("VERIFIED", "SIGNATURE_VALID");
