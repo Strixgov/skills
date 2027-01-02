@@ -46,14 +46,27 @@ import sys
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
+try:  # installed package
+    from solo_builder.js_receivers import can_match, client_names, split_call, statement, unidentified_calls
+except ImportError:  # vendored standalone (plugin scripts/_vendor/)
+    from js_receivers import (  # type: ignore
+        can_match,
+        client_names,
+        split_call,
+        statement,
+        unidentified_calls,
+    )
+
 # ---------------------------------------------------------------------------
 # Pattern tables
 # ---------------------------------------------------------------------------
 
 # Language extension shortcuts.
 _PY = frozenset({".py"})
-_JS = frozenset({".ts", ".tsx", ".js", ".jsx", ".mjs"})
+_JS = frozenset({".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs"})
 _JS_PY = _PY | _JS
+_GO = frozenset({".go"})
+_JAVA = frozenset({".java"})
 
 # Each pattern: (regex, kind, category, capability_id, confidence, languages)
 # - kind: "mutation" | "ai"
@@ -85,14 +98,218 @@ MUTATION_PATTERNS: list[tuple[str, str, str, str, str, frozenset[str]]] = [
         "db-delete",
         "database.delete",
         "high",
-        _JS_PY | frozenset({".go", ".rb"}),
+        _JS_PY | _GO | _JAVA | frozenset({".rb"}),
     ),
+    # SQL in backticks. They also quote SQL in comments, so only one in code position counts.
+    (
+        r"(?i)(?:[(=,:?+\[>]\s*|[\w$\])]|\breturn\s+)`\s*(?:DELETE\s+FROM|DROP\s+TABLE|TRUNCATE\s+TABLE|TRUNCATE)\s+",
+        "mutation",
+        "db-delete",
+        "database.delete",
+        "high",
+        _JS | _GO,
+    ),
+    # Supabase and Drizzle.
+    (r"\.from\s*\([^()]*\)\s*\.delete\s*\(", "mutation", "db-delete", "database.delete", "high", _JS),
+    (r"\.delete\s*\(\s*[\w$.]+\s*\)\s*\.where\s*\(", "mutation", "db-delete", "database.delete", "high", _JS),
     (r"\.destroy\s*\(\s*\{\s*where", "mutation", "db-delete", "database.delete", "high", _JS),
+    # Knex, Kysely, TypeORM, Sequelize, MongoDB, DynamoDB, Redis, SQLAlchemy, Django, Peewee.
+    (
+        r"[\w$\])]\s*\.(?:and|or)?[wW]here\w*\s*\(.*\)\s*\.del(?:ete)?\s*\(\s*\)",
+        "mutation",
+        "db-delete",
+        "database.delete",
+        "high",
+        _JS,
+    ),
+    (
+        r"[\w$\])]\s*\.deleteFrom\s*\(",
+        "mutation",
+        "db-delete",
+        "database.delete",
+        "high",
+        _JS,
+    ),
+    (
+        r"[\w$\])]\s*\.del\s*\(\s*\)",
+        "mutation",
+        "db-delete",
+        "database.delete",
+        "high",
+        _JS,
+    ),
+    (
+        r"\bknex\s*\([^()]*\)\s*\.(?:delete|truncate)\s*\(\s*\)",
+        "mutation",
+        "db-delete",
+        "database.delete",
+        "high",
+        _JS,
+    ),
+    (
+        r"\btypeorm\.(?:delete|remove|clear)\s*\(",
+        "mutation",
+        "db-delete",
+        "database.delete",
+        "high",
+        _JS,
+    ),
+    (
+        r"[\w$\])]\s*\.getRepository\s*\([^()]*\)\s*\.(?:delete|remove|clear)\s*\(",
+        "mutation",
+        "db-delete",
+        "database.delete",
+        "high",
+        _JS,
+    ),
+    (
+        r"[\w$\])]\s*\.createQueryBuilder\s*\([^()]*\)\s*\.delete\s*\(",
+        "mutation",
+        "db-delete",
+        "database.delete",
+        "high",
+        _JS,
+    ),
+    (
+        r"[\w$\])]\s*\.destroy\s*\(\s*\{\s*truncate",
+        "mutation",
+        "db-delete",
+        "database.delete",
+        "high",
+        _JS,
+    ),
+    (
+        r"[\w$\])]\s*\.(?:deleteOne|findByIdAndDelete|findOneAndDelete|findByIdAndRemove|findOneAndRemove|dropDatabase)\s*\(",
+        "mutation",
+        "db-delete",
+        "database.delete",
+        "high",
+        _JS,
+    ),
+    (
+        r"[\w$\])]\s*\.collection\s*(?:<[^()]*>)?\s*\([^()]*\)\s*\.deleteMany\s*\(",
+        "mutation",
+        "db-delete",
+        "database.delete",
+        "high",
+        _JS,
+    ),
+    (
+        r"(?<![\w$.])[A-Z]\w*\.deleteMany\s*\(",
+        "mutation",
+        "db-delete",
+        "database.delete",
+        "high",
+        _JS,
+    ),
+    (
+        r"\bDelete(?:Item|Table)Command\s*\(",
+        "mutation",
+        "db-delete",
+        "database.delete",
+        "high",
+        _JS,
+    ),
+    (
+        r"\bnew\s+DeleteCommand\s*\(",
+        "mutation",
+        "db-delete",
+        "database.delete",
+        "high",
+        _JS,
+    ),
+    (
+        r"[\w$\])]\s*\.flush(?:all|db|All|Db)\s*\(",
+        "mutation",
+        "db-delete",
+        "database.delete",
+        "high",
+        _JS,
+    ),
+    (
+        r"[\w$\])](?<!cache)\s*\.(?:delete_many|delete_one|find_one_and_delete|drop_database|drop_collection)\s*\(",
+        "mutation",
+        "db-delete",
+        "database.delete",
+        "high",
+        _PY,
+    ),
+    (
+        r"(?i)\b\w*(?:table|dynamo|dynamodb|ddb|client)\.delete_item\s*\(",
+        "mutation",
+        "db-delete",
+        "database.delete",
+        "high",
+        _PY,
+    ),
+    (
+        r"[\w$\])]\s*\.flush(?:all|db)\s*\(",
+        "mutation",
+        "db-delete",
+        "database.delete",
+        "high",
+        _PY,
+    ),
+    (
+        r"\bsession\.delete\s*\(\s*(?![rbfRBF]{0,2}[\"']|[\w.]*(?i:url|uri|endpoint|path|link|href))[\w(]",
+        "mutation",
+        "db-delete",
+        "database.delete",
+        "high",
+        _PY,
+    ),
+    (
+        r"(?<![\w.])delete\s*\(\s*[\w.]+\s*\)\s*\.where\s*\(",
+        "mutation",
+        "db-delete",
+        "database.delete",
+        "high",
+        _PY,
+    ),
+    (
+        r"[\w$\])]\s*\.query\s*\(.*\)\s*\.delete\s*\(\s*(?:synchronize_session\b[^()]*)?\)",
+        "mutation",
+        "db-delete",
+        "database.delete",
+        "high",
+        _PY,
+    ),
+    (
+        r"[\w$\])]\s*\.query\.filter(?:_by)?\s*\(.*\)\s*\.delete\s*\(",
+        "mutation",
+        "db-delete",
+        "database.delete",
+        "high",
+        _PY,
+    ),
+    (
+        r"[\w$\])]\s*\.objects\b.*\.delete\s*\(\s*\)",
+        "mutation",
+        "db-delete",
+        "database.delete",
+        "high",
+        _PY,
+    ),
+    (
+        r"\b[A-Z]\w*\.delete\s*\(\s*\)\s*\.where\s*\(",
+        "mutation",
+        "db-delete",
+        "database.delete",
+        "high",
+        _PY,
+    ),
     # ── S3 / object storage ──────────────────────────────────────────────
     (r"\.delete_object\s*\(", "mutation", "s3-delete", "storage.delete", "high", _PY),
-    (r"\bDeleteObjectCommand\s*\(", "mutation", "s3-delete", "storage.delete", "high", _JS),
-    (r"\.deleteObject\s*\(", "mutation", "s3-delete", "storage.delete", "high", _JS),
+    (r"\bDeleteObjects?Command\s*\(", "mutation", "s3-delete", "storage.delete", "high", _JS),
+    (r"\.deleteObjects?\s*\(", "mutation", "s3-delete", "storage.delete", "high", _JS),
     (r"\.put_object\s*\(", "mutation", "s3-write", "storage.write", "medium", _PY),
+    # Go and Java, matching what `solo strix-wire wrap` can rewrite. A wrapped Go
+    # call passes the function by name (`os.RemoveAll, dir`), hence `[(,]`. The
+    # Stripe packages are matched by their conventional names, hence "medium".
+    (r"\brefund\.New\s*[(,]", "mutation", "payments", "payment.refund", "medium", _GO),
+    (r"\b(?:charge|paymentintent)\.New\s*[(,]", "mutation", "payments", "payment.charge", "medium", _GO),
+    (r"\bRefund\.create\s*\(", "mutation", "payments", "payment.refund", "medium", _JAVA),
+    (r"\b(?:Charge|PaymentIntent)\.create\s*\(", "mutation", "payments", "payment.charge", "medium", _JAVA),
     (r"\bPutObjectCommand\s*\(", "mutation", "s3-write", "storage.write", "medium", _JS),
     # ── Email / SMS sends ────────────────────────────────────────────────
     (r"\bsendgrid\.[A-Za-z_]*[Ss]end[A-Za-z_]*\s*\(", "mutation", "email-send", "email.send", "high", _JS_PY),
@@ -116,6 +333,8 @@ MUTATION_PATTERNS: list[tuple[str, str, str, str, str, frozenset[str]]] = [
         "medium",
         _JS,
     ),
+    (r"\bos\.Remove(?:All)?\s*[(,]", "mutation", "file-delete", "filesystem.delete", "medium", _GO),
+    (r"\bFiles\.delete(?:IfExists)?\s*\(", "mutation", "file-delete", "filesystem.delete", "medium", _JAVA),
     # ── Schema migrations ────────────────────────────────────────────────
     (
         # Real Alembic migration scripts conventionally do
@@ -411,7 +630,11 @@ _SOURCE_EXTS = (
     ".js",
     ".jsx",
     ".mjs",
+    ".cjs",
+    ".mts",
+    ".cts",
     ".go",
+    ".java",
     ".rb",
     ".sh",
 )
@@ -432,6 +655,10 @@ class Candidate:
     confidence: str  # "high" | "medium"
     governed: bool = False  # Back-compat: True only when governance_status == "GOVERNED"
     governance_status: str = "OPEN"  # "GOVERNED" | "OPEN" | "UNRESOLVED"
+    # Document-store write verb (set | update | delete | create) as written at the
+    # call site. Recorded, never used to choose capability_id or severity: that
+    # mapping is an owner decision (see the verb-fix PR). None for non-doc sites.
+    verb: str | None = None
     # ── Spine fields (policy + opt-out + SARIF) ────────────────────────
     # SARIF severity decided by the active ``Policy``. The capability_id
     # → severity mapping is the contract every downstream tool (Code
@@ -476,7 +703,16 @@ _GOVERNED_CALL_RE = re.compile(r"\bgoverned(?:_action|Action)\s*\(")
 # the scanner cannot establish wrapper identity and reports UNRESOLVED.
 _APPROVED_PY_WRAPPER_BLOB_SHA1 = "d3d1e4d4f2d7a739324c9b932485f5e59efcf20f"
 _APPROVED_TS_WRAPPER_BLOB_SHA1 = "4dc0d1ad044682d9d932b092b6f0db5dcb0ba372"
-_JS_TS_EXTS = frozenset({".js", ".jsx", ".mjs", ".ts", ".tsx"})
+# The runtimes `solo strix-wire wrap` copies into a Go or Java repository, by path
+# from the module or source root. Held to analyzers/runtime/ by a test.
+_APPROVED_GO_RUNTIME = {
+    "internal/strixwire/strixwire.go": "a7d3bc6dc7f360698889a5afc556388394e4fea1",
+    "internal/strixwire/site.go": "db1f3cbe7b9bd08c4c375f28062dde3ddba8d578",
+}
+_APPROVED_JAVA_RUNTIME = {"strixwire/Strix.java": "8fc034109052f14ea458e75dcf7369859cc7e94f"}
+_GO_WRAP_RE = re.compile(r"\bstrixwire\.(?:Path|Write|Exec|ExecContext|One)\s*\(")
+_JAVA_WRAP_RE = re.compile(r"\bstrixwire\.Strix\.(?:run|call)\s*\(")
+_JS_TS_EXTS = _JS
 
 
 def _git_blob_sha1(data: bytes) -> str:
@@ -669,10 +905,12 @@ def _js_wrapper_ranges(
     if tree.root_node.has_error:
         return [], [(0, len(data))]
 
-    def walk(node):
-        yield node
-        for child in node.named_children:
-            yield from walk(child)
+    def walk(node):  # not recursive: generated code nests deeper than Python allows
+        stack = [node]
+        while stack:
+            current = stack.pop()
+            yield current
+            stack.extend(reversed(current.named_children))
 
     nodes = list(walk(tree.root_node))
     names = {"governedAction"}
@@ -748,6 +986,63 @@ def _js_wrapper_ranges(
     return governed, unresolved
 
 
+def _runtime_is_reviewed(root: Path, rel_path: str, approved: dict[str, str]) -> bool:
+    """True if a folder above ``rel_path`` holds the reviewed runtime, byte for byte."""
+    top = root.resolve()
+    for folder in (top / rel_path).parents:
+        try:
+            if all(_git_blob_sha1((folder / name).read_bytes()) == sha for name, sha in approved.items()):
+                return True
+        except OSError:
+            pass
+        if folder == top:
+            break
+    return False
+
+
+def _call_end(text: str, opened: int) -> int:
+    """Index just past the ``)`` matching the ``(`` at ``opened``; the end of the text if unclosed."""
+    depth, i = 0, opened
+    while i < len(text):
+        ch = text[i]
+        if ch in "\"'`":
+            close = i + 1
+            while close < len(text) and text[close] != ch:
+                close += 2 if text[close] == "\\" and ch != "`" else 1
+            i = close
+        elif text.startswith("//", i):
+            newline = text.find("\n", i)
+            i = len(text) if newline < 0 else newline
+        elif text.startswith("/*", i):
+            close = text.find("*/", i + 2)
+            i = len(text) if close < 0 else close + 1
+        elif ch == "(":
+            depth += 1
+        elif ch == ")":
+            depth -= 1
+            if depth == 0:
+                return i + 1
+        i += 1
+    return len(text)
+
+
+def _runtime_wrapper_ranges(
+    text: str, rel_path: str, root: Path | None, call: re.Pattern[str], approved: dict[str, str]
+) -> tuple[list[tuple[int, int]], list[tuple[int, int]]]:
+    """Calls made through the copied Go or Java runtime.
+
+    Governed only when that runtime is the reviewed one; a changed copy, or a
+    package that merely has the same name, is unresolved.
+    """
+    spans = [
+        (len(text[: m.start()].encode()), len(text[: _call_end(text, m.end() - 1)].encode()))
+        for m in call.finditer(text)
+    ]
+    if spans and root is not None and _runtime_is_reviewed(root, rel_path, approved):
+        return spans, []
+    return [], spans
+
+
 def _wrapper_line_ranges(
     text: str, rel_path: str, root: Path | None, *, ext: str | None = None
 ) -> tuple[list[tuple[int, int]], list[tuple[int, int]]]:
@@ -757,6 +1052,10 @@ def _wrapper_line_ranges(
         return _python_wrapper_ranges(text, rel_path, root)
     if ext in _JS_TS_EXTS:
         return _js_wrapper_ranges(text, rel_path, root)
+    if ext == ".go":
+        return _runtime_wrapper_ranges(text, rel_path, root, _GO_WRAP_RE, _APPROVED_GO_RUNTIME)
+    if ext == ".java":
+        return _runtime_wrapper_ranges(text, rel_path, root, _JAVA_WRAP_RE, _APPROVED_JAVA_RUNTIME)
     if _GOVERNED_CALL_RE.search(text):
         return [], [(0, len(text.encode("utf-8")))]
     return [], []
@@ -819,7 +1118,7 @@ DEFAULT_POLICY: dict[str, str] = {
 # with no governance, how bad is that?" — never "how sure is the scanner that
 # it found something real." Conflating the two is the single most likely
 # misreading of this report, so ``legend()`` states the distinction outright.
-# Blast radius, per LINE and keyed by category. Presence of a marker means
+# Blast radius, read from the whole call and keyed by category. Presence of a marker means
 # this occurrence is SCOPED (bounded subset); absence means unscoped — the
 # whole-collection form. A category absent from this map is NOT ASSESSED,
 # which is never the same as scoped.
@@ -829,7 +1128,19 @@ DEFAULT_POLICY: dict[str, str] = {
 # strix-personal plugin and the catalog is not;
 # ``tests/test_action_scanner_scope.py`` fails the build if the two drift.
 SCOPE_MARKERS_BY_CATEGORY: dict[str, tuple[str, ...]] = {
-    "db-delete": (r"(?i)\bWHERE\b", r"\bwhere\b", r"\bwhere\s*:"),
+    "db-delete": (
+        r"(?i)\bWHERE\b",
+        r"\.(?:and|or)?[wW]here[A-Z]\w*\s*\(",
+        r"\.(?:deleteMany|delete_many)\s*\(\s*\{\s*[^\s}]",
+        r"\.(?:deleteOne|delete_one|findByIdAnd\w+|findOneAnd\w+|find_one_and_delete|delete_item)\s*\(",
+        r"\.(?:delete|remove)\s*\(\s*[\w$.]",
+        r"\.(?:filter|filter_by|exclude|get)\s*\(",
+        r"\.delete\s*\([^()]*\)[^;]*?\.(?:eq|neq|gte?|lte?|in|is|i?like\w*|match|not|or|filter|contain\w*|overlaps|range\w+|textSearch)\s*\(",
+        r"\bDelete(?:Item)?Command\b",
+        r"\bsession\.delete\s*\(",
+        r"\bwhere\b",
+        r"\bwhere\s*:",
+    ),
     "db-update": (r"\bwhere\s*:",),
 }
 
@@ -870,7 +1181,7 @@ CONFIDENCE_MEANING: dict[str, str] = {
 # leaves "open" once it is wrapped or suppressed).
 # ---------------------------------------------------------------------------
 
-_AI_EGRESS_DOC = "docs: strix-platform packages/governed-egress README (self-hosted proxy)"
+_AI_EGRESS_DOC = "docs: https://www.strixgov.com (governed egress, self-hosted proxy)"
 _AI_EGRESS_HINT = (
     "route this AI call through the self-hosted Strix governed egress proxy by pointing "
     "the SDK base URL at it (OpenAI: base_url= / OPENAI_BASE_URL; Anthropic: base_url= / "
@@ -1099,6 +1410,24 @@ def _path_is_excluded(rel_path: str, patterns: list[str]) -> bool:
     return False
 
 
+_NEARBY = 12  # a split call is at most this many lines, so any hit on its first line is this close
+
+
+def _same(at: int) -> int:
+    return at
+
+
+def _split_match(split, forms, compiled):
+    """((line index, column), pattern) for the first pattern a call written over several lines matches."""
+    for entry in compiled:
+        for form, original in forms:
+            for m in entry[0].finditer(form):
+                at = split.where(original(m.start()), original(m.end() - 1) + 1)
+                if at:
+                    return at, entry
+    return None
+
+
 def _scan_text(
     text: str,
     rel_path: str,
@@ -1106,38 +1435,63 @@ def _scan_text(
     *,
     ext: str | None = None,
     root: Path | None = None,
+    import_root: Path | None = None,
+    import_cache: dict | None = None,
 ) -> list[Candidate]:
     """Run compiled patterns over an in-memory text blob.
 
     Used by ``scan()`` and ``scan_diff()`` so they share one matcher
-    instead of duplicating the inner loop.
+    instead of duplicating the inner loop. ``import_root`` lets client names be
+    followed into other files of the repository; it never affects wrapper trust.
     """
     if ext is None:
         ext = os.path.splitext(rel_path)[1].lower()
     out: list[Candidate] = []
-    governed_ranges, unresolved_ranges = _wrapper_line_ranges(text, rel_path, root, ext=ext)
-    opt_outs = _parse_opt_outs(text)
+    # The copied runtime names the calls it wraps, in comments and signatures.
+    reviewed = _APPROVED_GO_RUNTIME if ext == ".go" else _APPROVED_JAVA_RUNTIME if ext == ".java" else {}
+    if any(
+        rel_path.replace(os.sep, "/").endswith(name) and _git_blob_sha1(text.encode()) == sha
+        for name, sha in reviewed.items()
+    ):
+        return out
     text_lines = text.splitlines()
     byte_offset = 0
+    rewrite = (
+        client_names(text, import_root / rel_path if import_root else None, import_root, import_cache)
+        if ext in _JS_TS_EXTS
+        else lambda _line: []
+    )
+    # The same line with each SDK client under the name the patterns use.
+    line_forms = [[(line, _same), *rewrite(line)] for line in text_lines]
+    splits = [split_call(text_lines, i, ext) for i in range(len(text_lines))]
+    split_forms = [[(s.text, _same), *rewrite(s.text)] if s else [] for s in splits]
+    # Most files use few of the patterns, so drop the rest before going line by line.
+    everything = "\n".join(form for forms in [*line_forms, *split_forms] for form, _ in forms)
+    compiled = [entry for entry in compiled if ext in entry[5] and can_match(entry[0], everything)]
+    if not compiled:
+        return out
+    governed_ranges, unresolved_ranges = _wrapper_line_ranges(text, rel_path, root, ext=ext)
+    opt_outs = _parse_opt_outs(text)
+    line_offsets: list[int] = []
     for lineno, raw_line in enumerate(text.splitlines(keepends=True), start=1):
-        line = raw_line.rstrip("\r\n")
+        line_offsets.append(byte_offset)
+        line = text_lines[lineno - 1]
+        forms = line_forms[lineno - 1]
         # Output remains one finding per line. A line containing both an eager
         # and a deferred mutation must not acquire coverage from the latter.
         positions = [
-            byte_offset + len(line[: m.start()].encode("utf-8"))
-            for regex, _, _, _, _, exts in compiled
-            if ext in exts
-            for m in regex.finditer(line)
+            byte_offset + len(line[: original(m.start())].encode("utf-8"))
+            for regex, *_ in compiled
+            for form, original in forms
+            for m in regex.finditer(form)
         ]
         line_governed = bool(positions) and all(_is_governed(pos, governed_ranges) for pos in positions)
         line_unresolved = bool(positions) and all(
             _is_governed(pos, governed_ranges) or _is_governed(pos, unresolved_ranges) for pos in positions
         )
-        for regex, kind, category, capability_id, confidence, exts in compiled:
-            if ext not in exts:
-                continue
-            match = regex.search(line)
-            if match:
+        for regex, kind, category, capability_id, confidence, _ in compiled if positions else ():
+            start = next((original(m.start()) for form, original in forms if (m := regex.search(form))), None)
+            if start is not None:
                 reason = _matching_opt_out(lineno, capability_id, opt_outs, text_lines)
                 out.append(
                     Candidate(
@@ -1158,10 +1512,41 @@ def _scan_text(
                         # construction sites below carry a package name in
                         # `snippet`, not a source line, so there is nothing
                         # to test for scope.
-                        scope=assess_scope(category, line),
+                        scope=assess_scope(category, statement(text_lines, lineno - 1, start, ext)),
                     )
                 )
                 break  # one hit per line is enough
+        split = splits[lineno - 1]
+        if split:
+            found = _split_match(split, split_forms[lineno - 1], compiled)
+            if found:
+                (index, column), (_, kind, category, capability_id, confidence, _) = found
+                begins = split.begins(index) + 1
+                if not any(c.line == begins and c.capability_id == capability_id for c in out[-_NEARBY:]):
+                    position = line_offsets[index] + len(text_lines[index][:column].encode("utf-8"))
+                    governed = _is_governed(position, governed_ranges)
+                    unresolved = _is_governed(position, unresolved_ranges)
+                    reason = _matching_opt_out(begins, capability_id, opt_outs, text_lines)
+                    out.append(
+                        Candidate(
+                            file=rel_path,
+                            line=begins,
+                            snippet=split.text,
+                            kind=kind,
+                            category=category,
+                            capability_id=capability_id,
+                            confidence=confidence,
+                            governed=governed,
+                            governance_status="GOVERNED"
+                            if governed
+                            else "UNRESOLVED"
+                            if unresolved
+                            else "OPEN",
+                            suppressed=reason is not None,
+                            suppressed_reason=reason,
+                            scope=assess_scope(category, statement(text_lines, index, column, ext)),
+                        )
+                    )
         byte_offset += len(raw_line.encode("utf-8"))
     return out
 
@@ -1229,6 +1614,7 @@ def scan(
     compiled = _compile(patterns)
 
     candidates: list[Candidate] = []
+    import_cache: dict = {}
     if patterns:
         for src in _iter_source_files(root):
             rel = str(src.relative_to(root))
@@ -1240,7 +1626,17 @@ def scan(
                 text = src.read_text(encoding="utf-8", errors="replace")
             except OSError:
                 continue
-            candidates.extend(_scan_text(text, rel, compiled, ext=src.suffix.lower(), root=root))
+            candidates.extend(
+                _scan_text(
+                    text,
+                    rel,
+                    compiled,
+                    ext=src.suffix.lower(),
+                    root=root,
+                    import_root=root,
+                    import_cache=import_cache,
+                )
+            )
 
     if include_deps:
         for c in scan_dependencies(root):
@@ -1258,6 +1654,35 @@ def scan(
     _apply_policy(candidates, active_policy)
 
     return _rank_and_limit(candidates, limit)
+
+
+def find_unidentified_clients(root: Path, exclude_paths: list[str] | None = None) -> list[dict]:
+    """JS/TS calls that look consequential but whose SDK client is unknown.
+
+    These are NOT candidates and are in no count or ratio: the scanner cannot say
+    what they do. They are listed so that a gap is visible instead of silent.
+    """
+    compiled = _compile(MUTATION_PATTERNS)
+    import_cache: dict = {}
+    out: list[dict] = []
+    for src in _iter_source_files(root):
+        rel = str(src.relative_to(root))
+        if src.suffix.lower() not in _JS_TS_EXTS or _is_test_path(rel):
+            continue
+        if exclude_paths and _path_is_excluded(rel, exclude_paths):
+            continue
+        try:
+            text = src.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            continue
+        if not unidentified_calls(text, set()):
+            continue
+        found = _scan_text(
+            text, rel, compiled, ext=src.suffix.lower(), import_root=root, import_cache=import_cache
+        )
+        for line, capability, code in unidentified_calls(text, {c.line for c in found}):
+            out.append({"file": rel, "line": line, "likely_capability": capability, "snippet": code})
+    return sorted(out, key=lambda c: (c["file"], c["line"]))
 
 
 def summarize(candidates: list[Candidate]) -> ScanSummary:
@@ -1592,7 +2017,13 @@ def _git_changed_files(root: Path, since_ref: str) -> list[str]:
             "git",
             "diff",
             "--name-only",
-            "--diff-filter=AMR",
+            # Relative to root, which may be a folder inside the repository.
+            "--relative",
+            # Unquoted, or a name with an accent in it matches no file.
+            "-z",
+            # A renamed or copied file is an added one.
+            "--no-renames",
+            "--diff-filter=AMT",
             f"{since_ref}...HEAD",
         ],
         cwd=root,
@@ -1614,14 +2045,16 @@ def _git_changed_files(root: Path, since_ref: str) -> list[str]:
                 f"Underlying error: {stderr}"
             )
             raise RuntimeError(hint)
+        if "not a git repository" in stderr.lower():
+            raise RuntimeError(f"--since needs a git repository, and {root} is not a git repository")
         raise RuntimeError(f"git diff failed: {stderr}")
-    return [ln.strip() for ln in result.stdout.splitlines() if ln.strip()]
+    return [name for name in result.stdout.split("\0") if name]
 
 
 def _git_show(root: Path, ref: str, path: str) -> str | None:
     """Return file contents at ``ref:path``, or None if the file didn't exist."""
     result = subprocess.run(
-        ["git", "show", f"{ref}:{path}"],
+        ["git", "show", f"{ref}:./{path}"],  # relative to root
         cwd=root,
         capture_output=True,
         text=True,
@@ -1632,6 +2065,9 @@ def _git_show(root: Path, ref: str, path: str) -> str | None:
     if result.returncode != 0:
         return None
     return result.stdout
+
+
+UNREADABLE = "could not be read as text"
 
 
 def scan_diff(
@@ -1645,6 +2081,7 @@ def scan_diff(
     exclude_paths: list[str] | None = None,
     policy: Policy | None = None,
     limit: int = 100,
+    honour_comments: bool = True,
 ) -> list[Candidate]:
     """Return candidates that exist in HEAD but not at ``since_ref``.
 
@@ -1654,6 +2091,10 @@ def scan_diff(
     Implementation: list files changed since ``since_ref``, scan each
     in both versions, and return the set difference on
     ``(file, capability_id, snippet)``.
+
+    With ``honour_comments=False`` a ``strix: allow`` comment does not suppress
+    a new candidate: the comment is part of the change being judged. The reason
+    it gives is kept in ``suppressed_reason``.
     """
     if not (include_mutations or include_ai or include_deps):
         return []
@@ -1675,9 +2116,10 @@ def scan_diff(
     # Head candidates from the working tree, restricted to changed files
     # (manifests included).
     head_candidates: list[Candidate] = []
+    import_cache: dict = {}
     if patterns:
         for src in _iter_source_files(root):
-            rel = str(src.relative_to(root))
+            rel = src.relative_to(root).as_posix()  # as git writes it, also on Windows
             if _is_test_path(rel):
                 continue
             if rel not in changed:
@@ -1688,7 +2130,11 @@ def scan_diff(
                 text = src.read_text(encoding="utf-8", errors="replace")
             except OSError:
                 continue
-            head_candidates.extend(_scan_text(text, rel, compiled, ext=src.suffix.lower()))
+            head_candidates.extend(
+                _scan_text(
+                    text, rel, compiled, ext=src.suffix.lower(), import_root=root, import_cache=import_cache
+                )
+            )
 
     if include_deps:
         for c in scan_dependencies(root):
@@ -1713,12 +2159,16 @@ def scan_diff(
             continue
         if ext not in _SOURCE_EXTS:
             continue
-        for c in _scan_text(ref_text, rel, compiled, ext=ext):
+        for c in _scan_text(ref_text, rel, compiled, ext=ext, import_root=root, import_cache=import_cache):
             ref_signatures.add((c.file, c.capability_id, c.snippet.strip()))
 
     new_only = [
         c for c in head_candidates if (c.file, c.capability_id, c.snippet.strip()) not in ref_signatures
     ]
+
+    if not honour_comments:
+        for c in new_only:
+            c.suppressed = False
 
     if not include_governed:
         new_only = [c for c in new_only if not c.governed]
@@ -1726,6 +2176,29 @@ def scan_diff(
     _apply_policy(new_only, active_policy)
 
     return _rank_and_limit(new_only, limit)
+
+
+def unchecked_changes(root: Path, since_ref: str, exclude_paths: list[str] | None = None) -> list[dict]:
+    """Changed source files that ``scan_diff`` did not check, each with the reason."""
+    out = []
+    for rel in sorted(_git_changed_files(root, since_ref)):
+        if os.path.splitext(rel)[1].lower() not in _SOURCE_EXTS:
+            continue
+        reason = ""
+        if any(part in SKIP_DIRS for part in rel.split("/")[:-1]):
+            reason = "in a folder of generated or third-party code"
+        elif _is_test_path(rel):
+            reason = "test code"
+        elif exclude_paths and _path_is_excluded(rel, exclude_paths):
+            reason = "excluded by settings"
+        else:
+            try:
+                (root / rel).read_bytes().decode("utf-8")
+            except (OSError, UnicodeDecodeError):
+                reason = UNREADABLE
+        if reason:
+            out.append({"file": rel, "reason": reason})
+    return out
 
 
 def _ref_dep_candidates(rel: str, text: str) -> list[Candidate]:
@@ -1822,11 +2295,8 @@ def _ref_dep_candidates(rel: str, text: str) -> list[Candidate]:
 _TOOL_NAME = "solo-govern"
 # Emitted into SARIF as run.tool.driver.informationUri and as the base of every
 # rule's helpUri, so external consumers (GitHub code scanning, IDEs) follow it.
-# The product homepage is public and stable across the 2026-12-08 org rename, and
-# is what the package's own PyPI metadata lists as its Homepage. The repository
-# was not publicly readable under either org name (raw.githubusercontent returned
-# 404 for Strixgov/ and Tarshann/ on 2026-12-15, while a known-public control
-# returned 200), so the repository link was a dead end for anyone outside Strix.
+# The product homepage is public. The source repository is not (checked
+# 2026-12-15), so a link to it was a dead end for anyone outside Strix.
 _TOOL_INFORMATION_URI = "https://www.strixgov.com"
 _SARIF_SCHEMA_URI = (
     "https://raw.githubusercontent.com/oasis-tcs/sarif-spec/master/Schemata/sarif-schema-2.1.0.json"
@@ -2159,7 +2629,7 @@ _DOC_FUNC_RES = (
     ),
 )
 _DOC_REGISTER_RE = re.compile(r"\bid:\s*'([A-Z]+-\d+)'.*?\bwhere:\s*'([^']*)'")
-_DOC_JS_EXTS = frozenset({".js", ".jsx", ".mjs", ".ts", ".tsx"})
+_DOC_JS_EXTS = _JS
 
 
 def _doc_close_paren(text: str, open_idx: int) -> int:
@@ -2306,6 +2776,8 @@ def _doc_resolve_writes(rel: str, text: str) -> list[dict]:
     lines = text.splitlines()
     out: list[dict] = []
 
+    _current_verb: list[str | None] = [None]  # set by the write loop below
+
     def record(
         pos: int,
         status: str,
@@ -2331,12 +2803,14 @@ def _doc_resolve_writes(rel: str, text: str) -> list[dict]:
                 "enclosing_chain": _doc_chain(funcs, pos),
                 "class": ("boundary" if boundary else "business") if status == "resolved" else "unresolved",
                 "boundary_function": (owner["name"] if boundary and owner else None),
+                "verb": _current_verb[0],
             }
         )
 
     for m in _DOC_WRITE_RE.finditer(text):
         if _doc_in_literal(text, m.start()):
             continue
+        _current_verb[0] = m.group(1)
         j = m.start() - 1
         while j >= 0 and text[j].isspace():
             j -= 1
@@ -2518,6 +2992,7 @@ def scan_document_stores(root: Path, *, policy: Policy | None = None) -> dict:
                 snippet=w["snippet"],
                 kind="mutation",
                 category="document-store",
+                verb=w.get("verb"),
                 capability_id=capability,
                 confidence="high" if w["status"] == "resolved" else "medium",
                 governed=False,

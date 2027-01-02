@@ -11,7 +11,7 @@
     {
       "name": "strix-personal",
       "source": "./plugins/strix-personal",
-      "version": "0.6.0",
+      "version": "0.7.0",
       "category": "security",
       "description": "Find the consequential actions in your code (payments, deletes, sends, migrations, AI tool use) and wrap one call site so it asks Strix before it runs: /strix-personal:strix-scan, :strix-plan, :strix-apply, :strix-test, :strix-status, and :strix-wire. The wrapper is a client-level check inside your own code — unsigned, and bypassable by a direct write that skips it. Scanning and patching are local and read-only until you approve a diff; a wrapped call contacts www.strixgov.com when it runs (with no account set it first provisions a short-lived sandbox credential), and Strix signs a public record of that run. `npx @strixgov/verifier` checks that record is unchanged since Strix signed it; it does not check this plugin's scan output or its patch. The plugin renders proof; it never determines it. Requires Node.js 18+ and python3.",
       "tags": [
@@ -28,7 +28,7 @@
         "source": "github",
         "repo": "Strixgov/skills"
       },
-      "version": "0.2.12",
+      "version": "0.2.13",
       "category": "security",
       "description": "Run a Strix Governance Review (SGRF v1) on a system (/strix-governance:runtime-governance-review), a PR (/strix-governance:govern-pr), or a release (/strix-governance:release-readiness) — and wrap a first consequential call site in a client-level check that asks Strix before the action runs, recording the run (/strix-governance:strix-wire). That wrapper lives in your own code: unsigned, and bypassable by a direct write that skips it. Self-host governed AI egress — a de-identifying proxy for OpenAI/Anthropic calls, run inside your own boundary via npx or Docker (/strix-governance:govern-ai-egress). That skill is optional and approved step by step; it can add @strixgov/governed-egress as a project devDependency (Strix Proprietary Software License — source readable, production use needs an agreement) together with a UserPromptSubmit hook in this project's .claude/settings.json, previewed before it is written, and never user-wide. The hook runs the detector locally, makes no network calls and sends nothing to Strix; by default it blocks a prompt carrying detected identifiers, and STRIX_EGRESS_HOOK_MODE=warn reports instead. Plugin skills are namespaced /strix-governance:<skill>. The three review lenses are advisory and run anywhere; strix-wire needs no account — Sandbox Mode auto-provisions a short-lived credential from www.strixgov.com and Offline Mode makes no network calls. Requires Node.js 18+ and python3.",
       "tags": [

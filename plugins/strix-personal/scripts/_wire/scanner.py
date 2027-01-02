@@ -48,6 +48,10 @@ import sys
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
+# js_receivers.py sits beside this file, which may be loaded by path.
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from js_receivers import JS_EXTS, can_match, client_names, split_call, statement  # noqa: E402
+
 # ---------------------------------------------------------------------------
 # Patterns
 # ---------------------------------------------------------------------------
@@ -77,14 +81,14 @@ PATTERNS: list[tuple[str, str, str, str, frozenset[str]]] = [
         "payments",
         "payment.charge",
         "high",
-        frozenset({".js", ".jsx", ".mjs", ".ts", ".tsx"}),
+        frozenset({".cjs", ".cts", ".js", ".jsx", ".mjs", ".mts", ".ts", ".tsx"}),
     ),
     (
         r"\bstripe\.paymentIntents\.create\s*\(",
         "payments",
         "payment.charge",
         "high",
-        frozenset({".js", ".jsx", ".mjs", ".ts", ".tsx"}),
+        frozenset({".cjs", ".cts", ".js", ".jsx", ".mjs", ".mts", ".ts", ".tsx"}),
     ),
     (
         r"\bstripe\.Refund\.create\s*\(",
@@ -98,14 +102,14 @@ PATTERNS: list[tuple[str, str, str, str, frozenset[str]]] = [
         "payments",
         "payment.refund",
         "high",
-        frozenset({".js", ".jsx", ".mjs", ".ts", ".tsx"}),
+        frozenset({".cjs", ".cts", ".js", ".jsx", ".mjs", ".mts", ".ts", ".tsx"}),
     ),
     (
         r"\bprisma\.\w+\.delete(Many)?\s*\(",
         "db-delete",
         "database.delete",
         "high",
-        frozenset({".js", ".jsx", ".mjs", ".ts", ".tsx"}),
+        frozenset({".cjs", ".cts", ".js", ".jsx", ".mjs", ".mts", ".ts", ".tsx"}),
     ),
     (
         r"\.delete_object\s*\(",
@@ -147,56 +151,238 @@ PATTERNS: list[tuple[str, str, str, str, frozenset[str]]] = [
         "file-delete",
         "filesystem.delete",
         "medium",
-        frozenset({".js", ".jsx", ".mjs", ".ts", ".tsx"}),
+        frozenset({".cjs", ".cts", ".js", ".jsx", ".mjs", ".mts", ".ts", ".tsx"}),
     ),
     (
         r"\bsendgrid\.[A-Za-z_]*[Ss]end[A-Za-z_]*\s*\(",
         "email-send",
         "email.send",
         "high",
-        frozenset({".js", ".jsx", ".mjs", ".py", ".ts", ".tsx"}),
+        frozenset({".cjs", ".cts", ".js", ".jsx", ".mjs", ".mts", ".py", ".ts", ".tsx"}),
     ),
     (
         r"\btwilio[^\n]{0,80}\.messages\.create\s*\(",
         "sms-send",
         "sms.send",
         "high",
-        frozenset({".js", ".jsx", ".mjs", ".py", ".ts", ".tsx"}),
+        frozenset({".cjs", ".cts", ".js", ".jsx", ".mjs", ".mts", ".py", ".ts", ".tsx"}),
     ),
     (
         r"\bprisma\.\w+\.update(Many)?\s*\(",
         "db-update",
         "database.update",
         "medium",
-        frozenset({".js", ".jsx", ".mjs", ".ts", ".tsx"}),
+        frozenset({".cjs", ".cts", ".js", ".jsx", ".mjs", ".mts", ".ts", ".tsx"}),
     ),
     (
         r"\.destroy\s*\(\s*\{\s*where",
         "db-delete",
         "database.delete",
         "high",
-        frozenset({".js", ".jsx", ".mjs", ".ts", ".tsx"}),
+        frozenset({".cjs", ".cts", ".js", ".jsx", ".mjs", ".mts", ".ts", ".tsx"}),
+    ),
+    (
+        r"\.from\s*\([^()]*\)\s*\.delete\s*\(",
+        "db-delete",
+        "database.delete",
+        "high",
+        frozenset({".cjs", ".cts", ".js", ".jsx", ".mjs", ".mts", ".ts", ".tsx"}),
+    ),
+    (
+        r"\.delete\s*\(\s*[\w$.]+\s*\)\s*\.where\s*\(",
+        "db-delete",
+        "database.delete",
+        "high",
+        frozenset({".cjs", ".cts", ".js", ".jsx", ".mjs", ".mts", ".ts", ".tsx"}),
+    ),
+    (
+        r"[\w$\])]\s*\.(?:and|or)?[wW]here\w*\s*\(.*\)\s*\.del(?:ete)?\s*\(\s*\)",
+        "db-delete",
+        "database.delete",
+        "high",
+        frozenset({".cjs", ".cts", ".js", ".jsx", ".mjs", ".mts", ".ts", ".tsx"}),
+    ),
+    (
+        r"[\w$\])]\s*\.deleteFrom\s*\(",
+        "db-delete",
+        "database.delete",
+        "high",
+        frozenset({".cjs", ".cts", ".js", ".jsx", ".mjs", ".mts", ".ts", ".tsx"}),
+    ),
+    (
+        r"[\w$\])]\s*\.del\s*\(\s*\)",
+        "db-delete",
+        "database.delete",
+        "high",
+        frozenset({".cjs", ".cts", ".js", ".jsx", ".mjs", ".mts", ".ts", ".tsx"}),
+    ),
+    (
+        r"\bknex\s*\([^()]*\)\s*\.(?:delete|truncate)\s*\(\s*\)",
+        "db-delete",
+        "database.delete",
+        "high",
+        frozenset({".cjs", ".cts", ".js", ".jsx", ".mjs", ".mts", ".ts", ".tsx"}),
+    ),
+    (
+        r"\btypeorm\.(?:delete|remove|clear)\s*\(",
+        "db-delete",
+        "database.delete",
+        "high",
+        frozenset({".cjs", ".cts", ".js", ".jsx", ".mjs", ".mts", ".ts", ".tsx"}),
+    ),
+    (
+        r"[\w$\])]\s*\.getRepository\s*\([^()]*\)\s*\.(?:delete|remove|clear)\s*\(",
+        "db-delete",
+        "database.delete",
+        "high",
+        frozenset({".cjs", ".cts", ".js", ".jsx", ".mjs", ".mts", ".ts", ".tsx"}),
+    ),
+    (
+        r"[\w$\])]\s*\.createQueryBuilder\s*\([^()]*\)\s*\.delete\s*\(",
+        "db-delete",
+        "database.delete",
+        "high",
+        frozenset({".cjs", ".cts", ".js", ".jsx", ".mjs", ".mts", ".ts", ".tsx"}),
+    ),
+    (
+        r"[\w$\])]\s*\.destroy\s*\(\s*\{\s*truncate",
+        "db-delete",
+        "database.delete",
+        "high",
+        frozenset({".cjs", ".cts", ".js", ".jsx", ".mjs", ".mts", ".ts", ".tsx"}),
+    ),
+    (
+        r"[\w$\])]\s*\.(?:deleteOne|findByIdAndDelete|findOneAndDelete|findByIdAndRemove|findOneAndRemove|dropDatabase)\s*\(",
+        "db-delete",
+        "database.delete",
+        "high",
+        frozenset({".cjs", ".cts", ".js", ".jsx", ".mjs", ".mts", ".ts", ".tsx"}),
+    ),
+    (
+        r"[\w$\])]\s*\.collection\s*(?:<[^()]*>)?\s*\([^()]*\)\s*\.deleteMany\s*\(",
+        "db-delete",
+        "database.delete",
+        "high",
+        frozenset({".cjs", ".cts", ".js", ".jsx", ".mjs", ".mts", ".ts", ".tsx"}),
+    ),
+    (
+        r"(?<![\w$.])[A-Z]\w*\.deleteMany\s*\(",
+        "db-delete",
+        "database.delete",
+        "high",
+        frozenset({".cjs", ".cts", ".js", ".jsx", ".mjs", ".mts", ".ts", ".tsx"}),
+    ),
+    (
+        r"\bDelete(?:Item|Table)Command\s*\(",
+        "db-delete",
+        "database.delete",
+        "high",
+        frozenset({".cjs", ".cts", ".js", ".jsx", ".mjs", ".mts", ".ts", ".tsx"}),
+    ),
+    (
+        r"\bnew\s+DeleteCommand\s*\(",
+        "db-delete",
+        "database.delete",
+        "high",
+        frozenset({".cjs", ".cts", ".js", ".jsx", ".mjs", ".mts", ".ts", ".tsx"}),
+    ),
+    (
+        r"[\w$\])]\s*\.flush(?:all|db|All|Db)\s*\(",
+        "db-delete",
+        "database.delete",
+        "high",
+        frozenset({".cjs", ".cts", ".js", ".jsx", ".mjs", ".mts", ".ts", ".tsx"}),
+    ),
+    (
+        r"[\w$\])](?<!cache)\s*\.(?:delete_many|delete_one|find_one_and_delete|drop_database|drop_collection)\s*\(",
+        "db-delete",
+        "database.delete",
+        "high",
+        frozenset({".py"}),
+    ),
+    (
+        r"(?i)\b\w*(?:table|dynamo|dynamodb|ddb|client)\.delete_item\s*\(",
+        "db-delete",
+        "database.delete",
+        "high",
+        frozenset({".py"}),
+    ),
+    (
+        r"[\w$\])]\s*\.flush(?:all|db)\s*\(",
+        "db-delete",
+        "database.delete",
+        "high",
+        frozenset({".py"}),
+    ),
+    (
+        r"""\bsession\.delete\s*\(\s*(?![rbfRBF]{0,2}[\"']|[\w.]*(?i:url|uri|endpoint|path|link|href))[\w(]""",
+        "db-delete",
+        "database.delete",
+        "high",
+        frozenset({".py"}),
+    ),
+    (
+        r"(?<![\w.])delete\s*\(\s*[\w.]+\s*\)\s*\.where\s*\(",
+        "db-delete",
+        "database.delete",
+        "high",
+        frozenset({".py"}),
+    ),
+    (
+        r"[\w$\])]\s*\.query\s*\(.*\)\s*\.delete\s*\(\s*(?:synchronize_session\b[^()]*)?\)",
+        "db-delete",
+        "database.delete",
+        "high",
+        frozenset({".py"}),
+    ),
+    (
+        r"[\w$\])]\s*\.query\.filter(?:_by)?\s*\(.*\)\s*\.delete\s*\(",
+        "db-delete",
+        "database.delete",
+        "high",
+        frozenset({".py"}),
+    ),
+    (
+        r"[\w$\])]\s*\.objects\b.*\.delete\s*\(\s*\)",
+        "db-delete",
+        "database.delete",
+        "high",
+        frozenset({".py"}),
+    ),
+    (
+        r"\b[A-Z]\w*\.delete\s*\(\s*\)\s*\.where\s*\(",
+        "db-delete",
+        "database.delete",
+        "high",
+        frozenset({".py"}),
     ),
     (
         r"""(?i)["']\s*(?:DELETE\s+FROM|DROP\s+TABLE|TRUNCATE\s+TABLE|TRUNCATE)\s+""",
         "db-delete",
         "database.delete",
         "high",
-        frozenset({".go", ".js", ".jsx", ".mjs", ".py", ".rb", ".ts", ".tsx"}),
+        frozenset({".cjs", ".cts", ".go", ".js", ".jsx", ".mjs", ".mts", ".py", ".rb", ".ts", ".tsx"}),
     ),
     (
-        r"\bDeleteObjectCommand\s*\(",
+        r"(?i)(?:[(=,:?+\[>]\s*|[\w$\])]|\breturn\s+)`\s*(?:DELETE\s+FROM|DROP\s+TABLE|TRUNCATE\s+TABLE|TRUNCATE)\s+",
+        "db-delete",
+        "database.delete",
+        "high",
+        frozenset({".cjs", ".cts", ".go", ".js", ".jsx", ".mjs", ".mts", ".ts", ".tsx"}),
+    ),
+    (
+        r"\bDeleteObjects?Command\s*\(",
         "s3-delete",
         "storage.delete",
         "high",
-        frozenset({".js", ".jsx", ".mjs", ".ts", ".tsx"}),
+        frozenset({".cjs", ".cts", ".js", ".jsx", ".mjs", ".mts", ".ts", ".tsx"}),
     ),
     (
-        r"\.deleteObject\s*\(",
+        r"\.deleteObjects?\s*\(",
         "s3-delete",
         "storage.delete",
         "high",
-        frozenset({".js", ".jsx", ".mjs", ".ts", ".tsx"}),
+        frozenset({".cjs", ".cts", ".js", ".jsx", ".mjs", ".mts", ".ts", ".tsx"}),
     ),
     (
         r"\.put_object\s*\(",
@@ -210,21 +396,21 @@ PATTERNS: list[tuple[str, str, str, str, frozenset[str]]] = [
         "s3-write",
         "storage.write",
         "medium",
-        frozenset({".js", ".jsx", ".mjs", ".ts", ".tsx"}),
+        frozenset({".cjs", ".cts", ".js", ".jsx", ".mjs", ".mts", ".ts", ".tsx"}),
     ),
     (
         r"\bnodemailer\b[^\n]{0,80}\.sendMail\s*\(",
         "email-send",
         "email.send",
         "high",
-        frozenset({".js", ".jsx", ".mjs", ".ts", ".tsx"}),
+        frozenset({".cjs", ".cts", ".js", ".jsx", ".mjs", ".mts", ".ts", ".tsx"}),
     ),
     (
         r"\bstripe\.\w+\.create\s*\(",
         "payments",
         "payment.charge",
         "high",
-        frozenset({".js", ".jsx", ".mjs", ".py", ".ts", ".tsx"}),
+        frozenset({".cjs", ".cts", ".js", ".jsx", ".mjs", ".mts", ".py", ".ts", ".tsx"}),
     ),
     (
         r"\bSendGridAPIClient\b",
@@ -238,63 +424,63 @@ PATTERNS: list[tuple[str, str, str, str, frozenset[str]]] = [
         "schema-migration",
         "database.migrate",
         "high",
-        frozenset({".js", ".jsx", ".mjs", ".ts", ".tsx"}),
+        frozenset({".cjs", ".cts", ".js", ".jsx", ".mjs", ".mts", ".ts", ".tsx"}),
     ),
     (
         r"\bterraform\s+destroy\b",
         "infra-destroy",
         "infra.destroy",
         "high",
-        frozenset({".js", ".jsx", ".mjs", ".py", ".ts", ".tsx"}),
+        frozenset({".cjs", ".cts", ".js", ".jsx", ".mjs", ".mts", ".py", ".ts", ".tsx"}),
     ),
     (
         r"\bpulumi\s+destroy\b",
         "infra-destroy",
         "infra.destroy",
         "high",
-        frozenset({".js", ".jsx", ".mjs", ".py", ".ts", ".tsx"}),
+        frozenset({".cjs", ".cts", ".js", ".jsx", ".mjs", ".mts", ".py", ".ts", ".tsx"}),
     ),
     (
         r"\bkubectl\s+delete\b",
         "infra-destroy",
         "infra.destroy",
         "high",
-        frozenset({".js", ".jsx", ".mjs", ".py", ".ts", ".tsx"}),
+        frozenset({".cjs", ".cts", ".js", ".jsx", ".mjs", ".mts", ".py", ".ts", ".tsx"}),
     ),
     (
         r"\.terminate_instances\s*\(",
         "infra-destroy",
         "infra.destroy",
         "high",
-        frozenset({".js", ".jsx", ".mjs", ".py", ".ts", ".tsx"}),
+        frozenset({".cjs", ".cts", ".js", ".jsx", ".mjs", ".mts", ".py", ".ts", ".tsx"}),
     ),
     (
         r"\.delete_stack\s*\(",
         "infra-destroy",
         "infra.destroy",
         "high",
-        frozenset({".js", ".jsx", ".mjs", ".py", ".ts", ".tsx"}),
+        frozenset({".cjs", ".cts", ".js", ".jsx", ".mjs", ".mts", ".py", ".ts", ".tsx"}),
     ),
     (
         r"\bterraform\s+apply\b",
         "infra-apply",
         "infra.apply",
         "high",
-        frozenset({".js", ".jsx", ".mjs", ".py", ".ts", ".tsx"}),
+        frozenset({".cjs", ".cts", ".js", ".jsx", ".mjs", ".mts", ".py", ".ts", ".tsx"}),
     ),
     (
         r"\bpulumi\s+up\b",
         "infra-apply",
         "infra.apply",
         "high",
-        frozenset({".js", ".jsx", ".mjs", ".py", ".ts", ".tsx"}),
+        frozenset({".cjs", ".cts", ".js", ".jsx", ".mjs", ".mts", ".py", ".ts", ".tsx"}),
     ),
     (
         r"\bkubectl\s+apply\b",
         "infra-apply",
         "infra.apply",
         "high",
-        frozenset({".js", ".jsx", ".mjs", ".py", ".ts", ".tsx"}),
+        frozenset({".cjs", ".cts", ".js", ".jsx", ".mjs", ".mts", ".py", ".ts", ".tsx"}),
     ),
     (
         r"\.attach_role_policy\s*\(",
@@ -343,28 +529,28 @@ PATTERNS: list[tuple[str, str, str, str, frozenset[str]]] = [
         "iam-grant",
         "iam.grant",
         "high",
-        frozenset({".js", ".jsx", ".mjs", ".ts", ".tsx"}),
+        frozenset({".cjs", ".cts", ".js", ".jsx", ".mjs", ".mts", ".ts", ".tsx"}),
     ),
     (
         r"\bAttachUserPolicyCommand\s*\(",
         "iam-grant",
         "iam.grant",
         "high",
-        frozenset({".js", ".jsx", ".mjs", ".ts", ".tsx"}),
+        frozenset({".cjs", ".cts", ".js", ".jsx", ".mjs", ".mts", ".ts", ".tsx"}),
     ),
     (
         r"\bPutUserPolicyCommand\s*\(",
         "iam-grant",
         "iam.grant",
         "high",
-        frozenset({".js", ".jsx", ".mjs", ".ts", ".tsx"}),
+        frozenset({".cjs", ".cts", ".js", ".jsx", ".mjs", ".mts", ".ts", ".tsx"}),
     ),
     (
         r"\bCreateAccessKeyCommand\s*\(",
         "iam-grant",
         "iam.grant",
         "high",
-        frozenset({".js", ".jsx", ".mjs", ".ts", ".tsx"}),
+        frozenset({".cjs", ".cts", ".js", ".jsx", ".mjs", ".mts", ".ts", ".tsx"}),
     ),
     (
         r"\.detach_role_policy\s*\(",
@@ -399,63 +585,63 @@ PATTERNS: list[tuple[str, str, str, str, frozenset[str]]] = [
         "iam-revoke",
         "iam.revoke",
         "high",
-        frozenset({".js", ".jsx", ".mjs", ".ts", ".tsx"}),
+        frozenset({".cjs", ".cts", ".js", ".jsx", ".mjs", ".mts", ".ts", ".tsx"}),
     ),
     (
         r"\bDeleteAccessKeyCommand\s*\(",
         "iam-revoke",
         "iam.revoke",
         "high",
-        frozenset({".js", ".jsx", ".mjs", ".ts", ".tsx"}),
+        frozenset({".cjs", ".cts", ".js", ".jsx", ".mjs", ".mts", ".ts", ".tsx"}),
     ),
     (
         r"\.(?:enable|disable)_feature_flag\s*\(",
         "flag-flip",
         "flag.flip",
         "medium",
-        frozenset({".js", ".jsx", ".mjs", ".py", ".ts", ".tsx"}),
+        frozenset({".cjs", ".cts", ".js", ".jsx", ".mjs", ".mts", ".py", ".ts", ".tsx"}),
     ),
     (
         r"\bfeature_?[Ff]lags?\.(?:update|toggle|enable|disable|set)\w*\s*\(",
         "flag-flip",
         "flag.flip",
         "medium",
-        frozenset({".js", ".jsx", ".mjs", ".py", ".ts", ".tsx"}),
+        frozenset({".cjs", ".cts", ".js", ".jsx", ".mjs", ".mts", ".py", ".ts", ".tsx"}),
     ),
     (
         r"/api/v2/flags",
         "flag-flip",
         "flag.flip",
         "medium",
-        frozenset({".js", ".jsx", ".mjs", ".py", ".ts", ".tsx"}),
+        frozenset({".cjs", ".cts", ".js", ".jsx", ".mjs", ".mts", ".py", ".ts", ".tsx"}),
     ),
     (
         r"\b(?:pg_dump|mongodump|mysqldump)\b",
         "data-export",
         "data.export",
         "high",
-        frozenset({".js", ".jsx", ".mjs", ".py", ".ts", ".tsx"}),
+        frozenset({".cjs", ".cts", ".js", ".jsx", ".mjs", ".mts", ".py", ".ts", ".tsx"}),
     ),
     (
         r"\.extract_table\s*\(",
         "data-export",
         "data.export",
         "high",
-        frozenset({".js", ".jsx", ".mjs", ".py", ".ts", ".tsx"}),
+        frozenset({".cjs", ".cts", ".js", ".jsx", ".mjs", ".mts", ".py", ".ts", ".tsx"}),
     ),
     (
         r"\bcreate_export_task\s*\(",
         "data-export",
         "data.export",
         "high",
-        frozenset({".js", ".jsx", ".mjs", ".py", ".ts", ".tsx"}),
+        frozenset({".cjs", ".cts", ".js", ".jsx", ".mjs", ".mts", ".py", ".ts", ".tsx"}),
     ),
     (
         r"""(?i)["']\s*COPY\s+.+\s+TO\s+""",
         "data-export",
         "data.export",
         "high",
-        frozenset({".js", ".jsx", ".mjs", ".py", ".ts", ".tsx"}),
+        frozenset({".cjs", ".cts", ".js", ".jsx", ".mjs", ".mts", ".py", ".ts", ".tsx"}),
     ),
     (
         r"\bsns(?:_client)?\.publish\s*\(",
@@ -476,63 +662,63 @@ PATTERNS: list[tuple[str, str, str, str, frozenset[str]]] = [
         "message-publish",
         "message.publish",
         "high",
-        frozenset({".js", ".jsx", ".mjs", ".py", ".ts", ".tsx"}),
+        frozenset({".cjs", ".cts", ".js", ".jsx", ".mjs", ".mts", ".py", ".ts", ".tsx"}),
     ),
     (
         r"\btopic\.publish\s*\(",
         "message-publish",
         "message.publish",
         "high",
-        frozenset({".js", ".jsx", ".mjs", ".py", ".ts", ".tsx"}),
+        frozenset({".cjs", ".cts", ".js", ".jsx", ".mjs", ".mts", ".py", ".ts", ".tsx"}),
     ),
     (
         r"\bPublishCommand\s*\(",
         "message-publish",
         "message.publish",
         "high",
-        frozenset({".js", ".jsx", ".mjs", ".ts", ".tsx"}),
+        frozenset({".cjs", ".cts", ".js", ".jsx", ".mjs", ".mts", ".ts", ".tsx"}),
     ),
     (
         r"\bSendMessageCommand\s*\(",
         "message-publish",
         "message.publish",
         "high",
-        frozenset({".js", ".jsx", ".mjs", ".ts", ".tsx"}),
+        frozenset({".cjs", ".cts", ".js", ".jsx", ".mjs", ".mts", ".ts", ".tsx"}),
     ),
     (
         r"\.chat\.completions\.create\s*\(",
         "ai-provider",
         "ai.completion",
         "high",
-        frozenset({".js", ".jsx", ".mjs", ".py", ".ts", ".tsx"}),
+        frozenset({".cjs", ".cts", ".js", ".jsx", ".mjs", ".mts", ".py", ".ts", ".tsx"}),
     ),
     (
         r"\.responses\.create\s*\(",
         "ai-provider",
         "ai.completion",
         "high",
-        frozenset({".js", ".jsx", ".mjs", ".py", ".ts", ".tsx"}),
+        frozenset({".cjs", ".cts", ".js", ".jsx", ".mjs", ".mts", ".py", ".ts", ".tsx"}),
     ),
     (
         r"\.messages\.create\s*\(",
         "ai-provider",
         "ai.completion",
         "medium",
-        frozenset({".js", ".jsx", ".mjs", ".py", ".ts", ".tsx"}),
+        frozenset({".cjs", ".cts", ".js", ".jsx", ".mjs", ".mts", ".py", ".ts", ".tsx"}),
     ),
     (
         r"\.embeddings\.create\s*\(",
         "ai-embedding",
         "ai.embedding",
         "high",
-        frozenset({".js", ".jsx", ".mjs", ".py", ".ts", ".tsx"}),
+        frozenset({".cjs", ".cts", ".js", ".jsx", ".mjs", ".mts", ".py", ".ts", ".tsx"}),
     ),
     (
         r"\bStateGraph\s*\(",
         "ai-agent",
         "ai.agent_run",
         "high",
-        frozenset({".js", ".jsx", ".mjs", ".py", ".ts", ".tsx"}),
+        frozenset({".cjs", ".cts", ".js", ".jsx", ".mjs", ".mts", ".py", ".ts", ".tsx"}),
     ),
     (
         r"\bcreate_react_agent\s*\(",
@@ -560,14 +746,14 @@ PATTERNS: list[tuple[str, str, str, str, frozenset[str]]] = [
         "ai-tool-use",
         "ai.tool_use",
         "high",
-        frozenset({".js", ".jsx", ".mjs", ".ts", ".tsx"}),
+        frozenset({".cjs", ".cts", ".js", ".jsx", ".mjs", ".mts", ".ts", ".tsx"}),
     ),
     (
         r"\btool_choice\s*[=:]",
         "ai-tool-use",
         "ai.tool_use",
         "high",
-        frozenset({".js", ".jsx", ".mjs", ".py", ".ts", ".tsx"}),
+        frozenset({".cjs", ".cts", ".js", ".jsx", ".mjs", ".mts", ".py", ".ts", ".tsx"}),
     ),
     (
         r"\bCrew\s*\(\s*agents",
@@ -595,7 +781,7 @@ PATTERNS: list[tuple[str, str, str, str, frozenset[str]]] = [
         "ai-agent",
         "ai.agent_run",
         "high",
-        frozenset({".js", ".jsx", ".mjs", ".py", ".ts", ".tsx"}),
+        frozenset({".cjs", ".cts", ".js", ".jsx", ".mjs", ".mts", ".py", ".ts", ".tsx"}),
     ),
     (
         r"\binitialize_agent\s*\(",
@@ -616,14 +802,14 @@ PATTERNS: list[tuple[str, str, str, str, frozenset[str]]] = [
         "ai-provider",
         "ai.completion",
         "high",
-        frozenset({".js", ".jsx", ".mjs", ".ts", ".tsx"}),
+        frozenset({".cjs", ".cts", ".js", ".jsx", ".mjs", ".mts", ".ts", ".tsx"}),
     ),
     (
         r"\b(ChatAnthropic|ChatOpenAI|ChatBedrock|ChatVertexAI|ChatGoogleGenerativeAI|ChatCohere|ChatMistralAI)\s*\(",
         "ai-provider",
         "ai.completion",
         "high",
-        frozenset({".js", ".jsx", ".mjs", ".py", ".ts", ".tsx"}),
+        frozenset({".cjs", ".cts", ".js", ".jsx", ".mjs", ".mts", ".py", ".ts", ".tsx"}),
     ),
     (
         r"\bpinecone\.Index\s*\(",
@@ -644,21 +830,21 @@ PATTERNS: list[tuple[str, str, str, str, frozenset[str]]] = [
         "ai-retrieval",
         "ai.retrieval",
         "high",
-        frozenset({".js", ".jsx", ".mjs", ".py", ".ts", ".tsx"}),
+        frozenset({".cjs", ".cts", ".js", ".jsx", ".mjs", ".mts", ".py", ".ts", ".tsx"}),
     ),
     (
         r"\bChromaClient\s*\(",
         "ai-retrieval",
         "ai.retrieval",
         "high",
-        frozenset({".js", ".jsx", ".mjs", ".ts", ".tsx"}),
+        frozenset({".cjs", ".cts", ".js", ".jsx", ".mjs", ".mts", ".ts", ".tsx"}),
     ),
     (
         r"\.as_retriever\s*\(",
         "ai-retrieval",
         "ai.retrieval",
         "high",
-        frozenset({".js", ".jsx", ".mjs", ".py", ".ts", ".tsx"}),
+        frozenset({".cjs", ".cts", ".js", ".jsx", ".mjs", ".mts", ".py", ".ts", ".tsx"}),
     ),
     (
         r"\.as_query_engine\s*\(",
@@ -698,10 +884,36 @@ DECLARATION_SITE_MARKERS: frozenset[str] = frozenset({
 # ranks between the two, never as scoped. Keyed per-regex so prisma's
 # `where:` and SQL's `WHERE` cannot cross-apply.
 SCOPE_MARKERS_BY_REGEX: dict[str, tuple[str, ...]] = {
+    r"(?<![\w$.])[A-Z]\w*\.deleteMany\s*\(": (r"\.(?:deleteMany|delete_many)\s*\(\s*\{\s*[^\s}]", r"\.(?:deleteOne|delete_one|findByIdAnd\w+|findOneAnd\w+|find_one_and_delete|delete_item)\s*\(", r"\bDelete(?:Item)?Command\b",),
+    r"(?<![\w.])delete\s*\(\s*[\w.]+\s*\)\s*\.where\s*\(": (r"\bwhere\b", r"\.(?:filter|filter_by|exclude|get)\s*\(", r"\bsession\.delete\s*\(",),
+    r"(?i)(?:[(=,:?+\[>]\s*|[\w$\])]|\breturn\s+)`\s*(?:DELETE\s+FROM|DROP\s+TABLE|TRUNCATE\s+TABLE|TRUNCATE)\s+": (r"(?i)\bWHERE\b",),
     r"""(?i)["']\s*(?:DELETE\s+FROM|DROP\s+TABLE|TRUNCATE\s+TABLE|TRUNCATE)\s+""": (r"(?i)\bWHERE\b",),
+    r"(?i)\b\w*(?:table|dynamo|dynamodb|ddb|client)\.delete_item\s*\(": (r"\.(?:deleteMany|delete_many)\s*\(\s*\{\s*[^\s}]", r"\.(?:deleteOne|delete_one|findByIdAnd\w+|findOneAnd\w+|find_one_and_delete|delete_item)\s*\(", r"\bDelete(?:Item)?Command\b",),
+    r"[\w$\])](?<!cache)\s*\.(?:delete_many|delete_one|find_one_and_delete|drop_database|drop_collection)\s*\(": (r"\.(?:deleteMany|delete_many)\s*\(\s*\{\s*[^\s}]", r"\.(?:deleteOne|delete_one|findByIdAnd\w+|findOneAnd\w+|find_one_and_delete|delete_item)\s*\(", r"\bDelete(?:Item)?Command\b",),
+    r"[\w$\])]\s*\.(?:and|or)?[wW]here\w*\s*\(.*\)\s*\.del(?:ete)?\s*\(\s*\)": (r"\bwhere\b", r"\.(?:and|or)?[wW]here[A-Z]\w*\s*\(", r"\.(?:delete|remove)\s*\(\s*[\w$.]",),
+    r"[\w$\])]\s*\.(?:deleteOne|findByIdAndDelete|findOneAndDelete|findByIdAndRemove|findOneAndRemove|dropDatabase)\s*\(": (r"\.(?:deleteMany|delete_many)\s*\(\s*\{\s*[^\s}]", r"\.(?:deleteOne|delete_one|findByIdAnd\w+|findOneAnd\w+|find_one_and_delete|delete_item)\s*\(", r"\bDelete(?:Item)?Command\b",),
+    r"[\w$\])]\s*\.collection\s*(?:<[^()]*>)?\s*\([^()]*\)\s*\.deleteMany\s*\(": (r"\.(?:deleteMany|delete_many)\s*\(\s*\{\s*[^\s}]", r"\.(?:deleteOne|delete_one|findByIdAnd\w+|findOneAnd\w+|find_one_and_delete|delete_item)\s*\(", r"\bDelete(?:Item)?Command\b",),
+    r"[\w$\])]\s*\.createQueryBuilder\s*\([^()]*\)\s*\.delete\s*\(": (r"\bwhere\b", r"\.(?:and|or)?[wW]here[A-Z]\w*\s*\(", r"\.(?:delete|remove)\s*\(\s*[\w$.]",),
+    r"[\w$\])]\s*\.del\s*\(\s*\)": (r"\bwhere\b", r"\.(?:and|or)?[wW]here[A-Z]\w*\s*\(", r"\.(?:delete|remove)\s*\(\s*[\w$.]",),
+    r"[\w$\])]\s*\.deleteFrom\s*\(": (r"\bwhere\b", r"\.(?:and|or)?[wW]here[A-Z]\w*\s*\(", r"\.(?:delete|remove)\s*\(\s*[\w$.]",),
+    r"[\w$\])]\s*\.destroy\s*\(\s*\{\s*truncate": (r"\bwhere\b", r"\.(?:and|or)?[wW]here[A-Z]\w*\s*\(", r"\.(?:delete|remove)\s*\(\s*[\w$.]",),
+    r"[\w$\])]\s*\.flush(?:all|db)\s*\(": (r"\.(?:deleteMany|delete_many)\s*\(\s*\{\s*[^\s}]", r"\.(?:deleteOne|delete_one|findByIdAnd\w+|findOneAnd\w+|find_one_and_delete|delete_item)\s*\(", r"\bDelete(?:Item)?Command\b",),
+    r"[\w$\])]\s*\.flush(?:all|db|All|Db)\s*\(": (r"\.(?:deleteMany|delete_many)\s*\(\s*\{\s*[^\s}]", r"\.(?:deleteOne|delete_one|findByIdAnd\w+|findOneAnd\w+|find_one_and_delete|delete_item)\s*\(", r"\bDelete(?:Item)?Command\b",),
+    r"[\w$\])]\s*\.getRepository\s*\([^()]*\)\s*\.(?:delete|remove|clear)\s*\(": (r"\bwhere\b", r"\.(?:and|or)?[wW]here[A-Z]\w*\s*\(", r"\.(?:delete|remove)\s*\(\s*[\w$.]",),
+    r"[\w$\])]\s*\.objects\b.*\.delete\s*\(\s*\)": (r"\bwhere\b", r"\.(?:filter|filter_by|exclude|get)\s*\(", r"\bsession\.delete\s*\(",),
+    r"[\w$\])]\s*\.query\.filter(?:_by)?\s*\(.*\)\s*\.delete\s*\(": (r"\bwhere\b", r"\.(?:filter|filter_by|exclude|get)\s*\(", r"\bsession\.delete\s*\(",),
+    r"[\w$\])]\s*\.query\s*\(.*\)\s*\.delete\s*\(\s*(?:synchronize_session\b[^()]*)?\)": (r"\bwhere\b", r"\.(?:filter|filter_by|exclude|get)\s*\(", r"\bsession\.delete\s*\(",),
+    r"\.delete\s*\(\s*[\w$.]+\s*\)\s*\.where\s*\(": (r"\bwhere\b", r"\.delete\s*\([^()]*\)[^;]*?\.(?:eq|neq|gte?|lte?|in|is|i?like\w*|match|not|or|filter|contain\w*|overlaps|range\w+|textSearch)\s*\(",),
     r"\.destroy\s*\(\s*\{\s*where": (r"\bwhere\b",),
+    r"\.from\s*\([^()]*\)\s*\.delete\s*\(": (r"\bwhere\b", r"\.delete\s*\([^()]*\)[^;]*?\.(?:eq|neq|gte?|lte?|in|is|i?like\w*|match|not|or|filter|contain\w*|overlaps|range\w+|textSearch)\s*\(",),
+    r"\bDelete(?:Item|Table)Command\s*\(": (r"\.(?:deleteMany|delete_many)\s*\(\s*\{\s*[^\s}]", r"\.(?:deleteOne|delete_one|findByIdAnd\w+|findOneAnd\w+|find_one_and_delete|delete_item)\s*\(", r"\bDelete(?:Item)?Command\b",),
+    r"\b[A-Z]\w*\.delete\s*\(\s*\)\s*\.where\s*\(": (r"\bwhere\b", r"\.(?:filter|filter_by|exclude|get)\s*\(", r"\bsession\.delete\s*\(",),
+    r"\bknex\s*\([^()]*\)\s*\.(?:delete|truncate)\s*\(\s*\)": (r"\bwhere\b", r"\.(?:and|or)?[wW]here[A-Z]\w*\s*\(", r"\.(?:delete|remove)\s*\(\s*[\w$.]",),
+    r"\bnew\s+DeleteCommand\s*\(": (r"\.(?:deleteMany|delete_many)\s*\(\s*\{\s*[^\s}]", r"\.(?:deleteOne|delete_one|findByIdAnd\w+|findOneAnd\w+|find_one_and_delete|delete_item)\s*\(", r"\bDelete(?:Item)?Command\b",),
     r"\bprisma\.\w+\.delete(Many)?\s*\(": (r"\bwhere\s*:",),
     r"\bprisma\.\w+\.update(Many)?\s*\(": (r"\bwhere\s*:",),
+    r"""\bsession\.delete\s*\(\s*(?![rbfRBF]{0,2}[\"']|[\w.]*(?i:url|uri|endpoint|path|link|href))[\w(]""": (r"\bwhere\b", r"\.(?:filter|filter_by|exclude|get)\s*\(", r"\bsession\.delete\s*\(",),
+    r"\btypeorm\.(?:delete|remove|clear)\s*\(": (r"\bwhere\b", r"\.(?:and|or)?[wW]here[A-Z]\w*\s*\(", r"\.(?:delete|remove)\s*\(\s*[\w$.]",),
 }
 # END GENERATED PATTERNS
 
@@ -841,6 +1053,9 @@ def _iter_source_files(root: Path) -> list[Path]:
                 ".js",
                 ".jsx",
                 ".mjs",
+                ".cjs",
+                ".mts",
+                ".cts",
                 ".go",
                 ".rb",
                 ".sh",
@@ -863,6 +1078,21 @@ def scan(root: Path, limit: int = 20) -> list[Candidate]:
     return scan_files(root, _iter_source_files(root), limit=limit)
 
 
+def _same(at: int) -> int:
+    return at
+
+
+def _split_match(split, forms, compiled):
+    """((line index, column), pattern) for the first pattern a call written over several lines matches."""
+    for entry in compiled:
+        for form, original in forms:
+            for m in entry[0].finditer(form):
+                at = split.where(original(m.start()), original(m.end() - 1) + 1)
+                if at:
+                    return at, entry
+    return None
+
+
 def scan_files(
     root: Path,
     files: list[Path],
@@ -878,11 +1108,12 @@ def scan_files(
     behaviour.
     """
     candidates: list[Candidate] = []
-    compiled = [
+    all_patterns = [
         (re.compile(pat), cat, cap, conf, exts)
         for pat, cat, cap, conf, exts in PATTERNS
     ]
 
+    import_cache: dict = {}
     for src in files:
         try:
             rel = str(src.relative_to(root))
@@ -901,11 +1132,24 @@ def scan_files(
             if unreadable is not None:
                 unreadable.append(rel)
             continue
-        for lineno, line in enumerate(text.splitlines(), start=1):
-            for regex, category, capability_id, confidence, exts in compiled:
-                if ext not in exts:
-                    continue
-                if regex.search(line):
+        rewrite = client_names(text, src, root, import_cache) if ext in JS_EXTS else None
+        lines = text.splitlines()
+        # The same line with each SDK client under the name the patterns use.
+        line_forms = [[(line, _same), *(rewrite(line) if rewrite else [])] for line in lines]
+        splits = [split_call(lines, i, ext) for i in range(len(lines))]
+        split_forms = [[(s.text, _same), *(rewrite(s.text) if rewrite else [])] if s else [] for s in splits]
+        # Most files use few of the patterns, so drop the rest before going line by line.
+        everything = "\n".join(form for forms in [*line_forms, *split_forms] for form, _ in forms)
+        compiled = [entry for entry in all_patterns if ext in entry[4] and can_match(entry[0], everything)]
+        if not compiled:
+            continue
+        seen: set[tuple[int, str]] = set()
+        for lineno, line in enumerate(lines, start=1):
+            forms = line_forms[lineno - 1]
+            for regex, category, capability_id, confidence, _ in compiled:
+                at = next((original(m.start()) for form, original in forms if (m := regex.search(form))), None)
+                if at is not None:
+                    seen.add((lineno, capability_id))
                     candidates.append(
                         Candidate(
                             file=rel,
@@ -914,7 +1158,7 @@ def scan_files(
                             category=category,
                             capability_id=capability_id,
                             confidence=confidence,
-                            scope=_assess_scope(regex.pattern, line),
+                            scope=_assess_scope(regex.pattern, statement(lines, lineno - 1, at, ext)),
                             first_proof_eligible=(
                                 capability_id in FIRST_PROOF_ELIGIBLE
                                 # A declaration site is never the wrap
@@ -927,6 +1171,26 @@ def scan_files(
                         )
                     )
                     break  # one hit per line is enough
+            split = splits[lineno - 1]
+            found = _split_match(split, split_forms[lineno - 1], compiled) if split else None
+            if found and (split.begins(found[0][0]) + 1, found[1][2]) not in seen:
+                (index, column), (regex, category, capability_id, confidence, _) = found
+                start = split.begins(index) + 1
+                seen.add((start, capability_id))
+                candidates.append(
+                    Candidate(
+                        file=rel,
+                        line=start,
+                        snippet=split.text,
+                        category=category,
+                        capability_id=capability_id,
+                        confidence=confidence,
+                        scope=_assess_scope(regex.pattern, statement(lines, index, column, ext)),
+                        first_proof_eligible=(
+                            capability_id in FIRST_PROOF_ELIGIBLE and not _is_declaration_site(split.text)
+                        ),
+                    )
+                )
 
     # Sort: consequential AI (agent runs / tool dispatch) first, then
     # irreversible mutations, then observe-only AI surfaces; within a
