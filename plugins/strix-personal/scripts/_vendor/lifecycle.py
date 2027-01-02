@@ -103,10 +103,9 @@ class RuntimeSignal:
 
 
 #: Candidate kinds that name something a tool can mechanically put a boundary
-#: around. ``claim`` is the one local extension to this vendored module: a
-#: published page is an action point because it makes a claim to a reader, and
-#: the ungoverned form of that is a page asserting proof with no check that can
-#: run where it is viewed. See ``scripts/_artifact/claim_scanner.py``.
+#: around. ``claim`` is used only by the published plugin: a published page is an
+#: action point because it makes a claim to a reader, and the ungoverned form of
+#: that is a page asserting proof with no check that can run where it is viewed.
 WRAPPABLE_KINDS = ("mutation", "ai", "claim")
 
 

@@ -202,15 +202,11 @@ def _plan_python(indent: str, lhs: str, rhs: str, cap: str) -> str:
 # call site. So an enclosing function that is not async is REFUSED, the same
 # way a multi-line or ambiguous call site already is.
 
-_JS_FN_HEADER_RE = re.compile(
-    r"(?:"
-    r"(?P<a1>\basync\s+)?function\b[^(){}]*\([^()]*\)\s*$"  # function f(...)
-    r"|(?P<a2>\basync\s*)?\([^()]*\)\s*=>\s*$"  # (a, b) => {
-    r"|(?P<a3>\basync\s+)?[A-Za-z_$][\w$]*\s*=>\s*$"  # x => {
-    r"|(?P<a4>\basync\s+)[A-Za-z_$][\w$]*\s*\([^()]*\)\s*$"  # async method(...)
-    r"|(?P<a5>)[A-Za-z_$][\w$]*\s*\([^()]*\)\s*$"  # method(...)
-    r")"
-)
+# Keywords whose `(...) {` opens a block, not a function body. Treated as
+# transparent: the walk continues outward past them.
+_JS_CONTROL_WORDS = frozenset({"if", "for", "while", "switch", "catch", "with"})
+_JS_IDENT_END_RE = re.compile(r"([A-Za-z_$][\w$]*)$")
+_JS_ASYNC_END_RE = re.compile(r"(?<![\w$])async\s*\*?$")
 
 
 def _blank_js_literals(text: str) -> str:
@@ -253,12 +249,110 @@ def _blank_js_literals(text: str) -> str:
     return "".join(out)
 
 
+def _js_open_paren(text: str, close_idx: int) -> int:
+    """Index of the ``(`` matching the ``)`` at ``close_idx``, or -1."""
+    depth = 0
+    for i in range(close_idx, -1, -1):
+        if text[i] == ")":
+            depth += 1
+        elif text[i] == "(":
+            depth -= 1
+            if depth == 0:
+                return i
+    return -1
+
+
+def _js_strip_generic(text: str) -> str:
+    """Drop a trailing ``<...>`` type-parameter list (``function f<T>``)."""
+    if not text.endswith(">"):
+        return text
+    depth = 0
+    for i in range(len(text) - 1, -1, -1):
+        if text[i] == ">":
+            depth += 1
+        elif text[i] == "<":
+            depth -= 1
+            if depth == 0:
+                return text[:i].rstrip()
+    return text
+
+
+def _js_strip_return_type(text: str) -> str:
+    """Drop a TypeScript return-type annotation after a parameter list.
+
+    ``(x: T): Promise<U>`` becomes ``(x: T)``. The annotation is the text after
+    the rightmost ``)`` followed by ``:`` whose remainder has balanced parens
+    and no statement boundary. Text that does not end in an annotation is
+    returned unchanged.
+    """
+    if text.endswith(")"):
+        return text
+    for m in reversed(list(re.finditer(r"\)\s*:", text))):
+        rest = text[m.end() :]
+        if ";" in rest or rest.count("(") != rest.count(")"):
+            continue
+        return text[: m.start() + 1]
+    return text
+
+
+def _js_header_async(blanked: str, brace_idx: int) -> bool | None | str:
+    """Classify the ``{`` at ``brace_idx``.
+
+    Returns ``True``/``False`` for a function body (async or not), ``None`` for a
+    function body whose header cannot be read, and ``"block"`` for anything
+    that is not a function body (``if``/``for``/``catch``, ``else``, ``try``, a
+    class body, an object literal). The caller walks outward past a block and
+    refuses on ``None``: an unreadable inner function must never let an outer
+    ``async`` function vouch for it.
+    """
+    head = blanked[:brace_idx].rstrip()
+    if head.endswith("=>"):
+        params = _js_strip_return_type(head[:-2].rstrip())
+        if params.endswith(")"):
+            opened = _js_open_paren(params, len(params) - 1)
+            if opened == -1:
+                return None
+            pre = _js_strip_generic(params[:opened].rstrip())
+        else:
+            m = _JS_IDENT_END_RE.search(params)
+            if not m:
+                return None
+            pre = params[: m.start()].rstrip()
+        return bool(_JS_ASYNC_END_RE.search(pre))
+    head = _js_strip_return_type(head)
+    if not head.endswith(")"):
+        return "block"
+    opened = _js_open_paren(head, len(head) - 1)
+    if opened == -1:
+        return None
+    before = _js_strip_generic(head[:opened].rstrip())
+    m = _JS_IDENT_END_RE.search(before)
+    if not m:
+        # `(...) {` with no name before it is not a JS construct we recognise.
+        return None
+    word = m.group(1)
+    if word in _JS_CONTROL_WORDS:
+        return "block"
+    pre = before[: m.start()].rstrip()
+    if word != "function":
+        # Named function `function name(...)`, or a method `async name(...)`.
+        fn = re.search(r"(?<![\w$])function\s*\*?$", pre)
+        if fn:
+            pre = pre[: fn.start()].rstrip()
+    elif pre.endswith("*"):
+        pre = pre[:-1].rstrip()
+    return bool(_JS_ASYNC_END_RE.search(pre))
+
+
 def enclosing_fn_is_async(text: str, offset: int) -> bool | None:
     """Is the function enclosing ``offset`` declared ``async``?
 
-    ``True``/``False`` when an enclosing function header is identified.
-    ``None`` when it cannot be — no enclosing function (module top level), or a
-    header shape this check does not recognise. The caller refuses on ``None``.
+    ``True``/``False`` when the nearest enclosing function header is
+    identified. ``None`` when it cannot be — no enclosing function (module top
+    level), or a function header this check does not recognise. The caller
+    refuses on ``None``. Blocks that are not function bodies (``if``, loops,
+    ``catch``, ``try``, class bodies) are walked past, so a call inside an
+    ``if`` in an async function is still recognised.
     """
     blanked = _blank_js_literals(text)
     depth = 0
@@ -269,11 +363,9 @@ def enclosing_fn_is_async(text: str, offset: int) -> bool | None:
             depth += 1
         elif ch == "{":
             if depth == 0:
-                head = blanked[max(0, i - 400) : i].rstrip()
-                m = _JS_FN_HEADER_RE.search(head)
-                if m:
-                    return any(m.group(g) for g in ("a1", "a2", "a3", "a4"))
-                # Not a function header (if/for/object literal): keep walking out.
+                verdict = _js_header_async(blanked, i)
+                if verdict is None or isinstance(verdict, bool):
+                    return verdict
             else:
                 depth -= 1
         i -= 1

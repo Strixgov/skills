@@ -153,7 +153,7 @@ MAX_FILES = 20_000
 #: Ceiling on directory depth below the root, for the same reason.
 MAX_DEPTH = 40
 
-SOURCE_EXTS = frozenset({".py", ".ts", ".tsx", ".js", ".jsx", ".mjs", ".go", ".rb", ".sh"})
+SOURCE_EXTS = frozenset({".py", ".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".mts", ".cts", ".go", ".rb", ".sh"})
 
 HELPER_MANIFEST = "MANIFEST.json"
 
@@ -449,6 +449,9 @@ _LANG_BY_EXT = {
     ".js": "javascript",
     ".jsx": "javascript",
     ".mjs": "javascript",
+    ".cjs": "javascript",
+    ".mts": "typescript",
+    ".cts": "typescript",
     ".go": "go",
     ".rb": "ruby",
 }

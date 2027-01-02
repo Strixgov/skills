@@ -239,7 +239,7 @@ def mint(
     secret = base64.urlsafe_b64encode(secrets.token_bytes(32)).decode().rstrip("=")
     token = f"{TOKEN_PREFIX}.{run_id}.{secret}"
 
-    record = {
+    record: dict[str, Any] = {
         "schemaVersion": "strix.wire.run-approval.v1",
         "runId": run_id,
         "tokenId": _token_id(token),
